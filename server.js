@@ -1,0 +1,439 @@
+﻿// ============================================================================
+// [01] IMPORTS & APP SETUP
+// ============================================================================
+import express from "express";
+import cors from "cors";
+import { GoogleGenAI } from "@google/genai";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import crypto from "node:crypto";
+import "dotenv/config";
+
+const execFileAsync = promisify(execFile);
+const app = express();
+
+app.use(cors());
+app.use(express.json({ limit: "6mb" }));
+app.use(express.static(process.cwd()));
+
+// ============================================================================
+// [02] ENVIRONMENT & VOICES CONFIG
+// ============================================================================
+const PORT = Number(process.env.PORT || 3000);
+const MODEL = (process.env.GEMINI_MODEL || "gemini-2.5-flash").trim();
+const IMAGE_MODEL = (process.env.GEMINI_IMAGE_MODEL || "imagen-3.0-generate-002").trim();
+const apiKey = (process.env.GEMINI_API_KEY || "").trim();
+const ai = apiKey ? new GoogleGenAI({ apiKey }) : null;
+
+const GERMAN_VOICES = [
+    process.env.DE_VOICE?.trim(),
+    "de-DE-KatjaNeural",
+    "de-DE-AmalaNeural",
+    "de-DE-ConradNeural"
+].filter(Boolean);
+
+const PYTHON_BINS = [
+    process.env.PYTHON_BIN?.trim(),
+    "python.exe",
+    "python",
+    "py",
+    path.join(os.homedir(), "AppData", "Local", "Programs", "Python", "Python313", "python.exe"),
+    path.join(os.homedir(), "AppData", "Local", "Programs", "Python", "Python312", "python.exe"),
+    path.join(os.homedir(), "AppData", "Local", "Programs", "Python", "Python311", "python.exe"),
+    path.join(os.homedir(), "AppData", "Roaming", "Python", "Python314", "python.exe")
+].filter(Boolean);
+
+const ttsCache = new Map();
+let workingPythonBin = null;
+
+// ============================================================================
+// [03] COACH PROMPT, TRANSLATION & FALLBACK REPLIES
+// ============================================================================
+function buildGeminiPrompt({
+    scenario,
+    episodeTitle,
+    episodeContext,
+    targetWords,
+    messages,
+    userMessage
+}) {
+    const history = Array.isArray(messages)
+        ? messages
+            .slice(-4)
+            .map((m) => `${m.role === "user" ? "أحمد" : "المدرب"}: ${m.content}`)
+            .join("\n")
+        : "";
+
+    return [
+        "أنت مدرب لغة ألمانية مصري جدع، خفيف الدم وواضح، تتكلم مع أحمد بروح صاحبية مشجعة.",
+        "قواعد الرد:",
+        "- feedbackAr: ملاحظة أو تشجيع أو تصحيح قصير ومباشر بالعربية المصرية الخفيفة مع إيموجي مناسب.",
+        "- germanReply: جملة أو سؤال ألماني قصير وطبيعي (مستوى A1/A2) يناسب المشهد ويشجع أحمد يرد.",
+        "- germanTranslation: ترجمة عربية واضحة ومباشرة لجملة germanReply.",
+        "- nextHint: تلميح عملي قصير بإيموجي يساعد أحمد يكتب أو يقول الجملة الجاية.",
+        "- أعد JSON فقط بهذا الشكل:",
+        '{"feedbackAr":"...","germanReply":"...","germanTranslation":"...","nextHint":"..."}',
+        scenario ? `السيناريو: ${scenario}` : "",
+        episodeTitle ? `الدرس: ${episodeTitle}` : "",
+        episodeContext ? `تفاصيل الدرس: ${episodeContext}` : "",
+        Array.isArray(targetWords) && targetWords.length ? `كلمات الدرس: ${targetWords.join(", ")}` : "",
+        history ? `آخر الحوار:\n${history}` : "",
+        `أحمد قال: ${userMessage}`
+    ]
+        .filter(Boolean)
+        .join("\n");
+}
+
+function fallbackReply(userMessage = "", scenario = "airport") {
+    const clean = String(userMessage || "").trim();
+    const hasGerman = /[äöüßÄÖÜ]|\b(ich|bin|heiße|komme|hallo|guten|bitte|danke|wo|was|wie|moin|servus)\b/i.test(
+        clean
+    );
+
+    if (!hasGerman) {
+        return {
+            feedbackAr: "يا صاحبي نورت! 😎 ارمي كلمة أو جملة ألماني ع السريع وخلينا نبدأ المشهد.",
+            germanReply: "Hallo! Wie heißt du und wo kommst du her?",
+            germanTranslation: "أهلاً! ما اسمك ومن أين أنت؟",
+            nextHint: "جرّب تكتب: Ich heiße Ahmed und komme aus Ägypten. ✌️"
+        };
+    }
+
+    if (scenario === "colleague") {
+        return {
+            feedbackAr: "عاش يا بطل! 🔥 كمل كلامك مع زميلك في الشغل ببساطة.",
+            germanReply: "Schön, dich kennenzulernen! Was machst du heute?",
+            germanTranslation: "سعيد بمعرفتك! ماذا تفعل اليوم؟",
+            nextHint: "قوله: Ich arbeite heute an meinem Platz. 💼"
+        };
+    }
+
+    if (scenario === "manager") {
+        return {
+            feedbackAr: "ممتاز يا صاحبي! 👏 وضّح خطوتك الجاية بثقة واختصار.",
+            germanReply: "Das klingt gut. Wie ist dein nächster Schritt?",
+            germanTranslation: "يبدو هذا جيداً. ما خطوتك القادمة؟",
+            nextHint: "قوله: Zuerst prüfe ich den Plan. 🎯"
+        };
+    }
+
+    return {
+        feedbackAr: "حلو جداً! 😎 استمر كده واديله رد واضح في الجوازات.",
+        germanReply: "Haben Sie Ihren Reisepass dabei?",
+        germanTranslation: "هل جواز سفرك معك؟",
+        nextHint: "قوله: Ja, hier ist mein Reisepass. 🛂"
+    };
+}
+
+function fallbackTranslate(text = "", direction = "de-to-ar") {
+    const clean = String(text || "").trim();
+    const lower = clean.toLowerCase();
+
+    if (direction === "ar-to-de") {
+        if (clean.includes("اسمي") && clean.includes("مصر")) return "Ich heiße Ahmed und komme aus Ägypten.";
+        if (clean.includes("قهوة")) return "Ich möchte bitte einen Kaffee.";
+        if (clean.includes("أين مكاني")) return "Wo ist mein Platz?";
+        if (clean.includes("جواز السفر")) return "Hier ist mein Reisepass.";
+        return "Ich lerne jeden Tag Deutsch.";
+    }
+
+    if (lower.includes("ich bin") && (lower.includes("jahre alt") || lower.includes("jahra alt"))) {
+        return "أنا عمري ... سنة.";
+    }
+    if (lower.includes("ich heiße") && lower.includes("ägypten")) return "اسمي أحمد وأنا من مصر.";
+    if (lower.includes("kaffee")) return "أريد قهوة من فضلك.";
+    if (lower.includes("reisepass")) return "هذا جواز سفري.";
+    return "ترجمة مباشرة للنص الألماني.";
+}
+
+// ============================================================================
+// [04] GERMAN EDGE-TTS SYNTHESIS & CACHE
+// ============================================================================
+function pickVoiceList(genderPref = "auto") {
+    if (genderPref === "male") return ["de-DE-ConradNeural", ...GERMAN_VOICES];
+    if (genderPref === "female") return ["de-DE-KatjaNeural", "de-DE-AmalaNeural", ...GERMAN_VOICES];
+    return GERMAN_VOICES;
+}
+
+async function synthesizeGermanEdgeTts(text, speedRate = 1.12, voiceGender = "auto") {
+    const clean = String(text || "")
+        .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 240);
+
+    if (!clean) return { audioBase64: "", audioMimeType: "", ttsEngine: "none" };
+
+    const voiceList = pickVoiceList(voiceGender);
+    const pct = Math.round((speedRate - 1) * 100);
+    const rateStr = `${pct >= 0 ? "+" : ""}${pct}%`;
+    const cacheKey = crypto
+        .createHash("sha1")
+        .update(`DE_TTS|${voiceGender}|${voiceList.join(",")}|${rateStr}|${clean}`)
+        .digest("hex");
+
+    if (ttsCache.has(cacheKey)) return ttsCache.get(cacheKey);
+
+    const tmpFile = path.join(
+        os.tmpdir(),
+        `de_voice_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.mp3`
+    );
+
+    const candidates = workingPythonBin ? [workingPythonBin, ...PYTHON_BINS] : PYTHON_BINS;
+
+    try {
+        for (const voice of voiceList) {
+            const args = [
+                "-m",
+                "edge_tts",
+                "--voice",
+                voice,
+                `--rate=${rateStr}`,
+                "--pitch=+0Hz",
+                "--text",
+                clean,
+                "--write-media",
+                tmpFile
+            ];
+
+            for (const pyBin of candidates) {
+                try {
+                    await execFileAsync(pyBin, args, { timeout: 4500 });
+                    const buf = await fs.readFile(tmpFile);
+                    if (buf && buf.length > 0) {
+                        workingPythonBin = pyBin;
+                        const payload = {
+                            audioBase64: buf.toString("base64"),
+                            audioMimeType: "audio/mpeg",
+                            ttsEngine: `edge-tts (${voice})`
+                        };
+                        if (ttsCache.size > 120) {
+                            const firstKey = ttsCache.keys().next().value;
+                            ttsCache.delete(firstKey);
+                        }
+                        ttsCache.set(cacheKey, payload);
+                        return payload;
+                    }
+                } catch (_) { }
+            }
+        }
+        return { audioBase64: "", audioMimeType: "", ttsEngine: "browser-fallback" };
+    } finally {
+        await fs.unlink(tmpFile).catch(() => { });
+    }
+}
+
+// ============================================================================
+// [05] SYNC SUMMARY, TRANSLATION & SCENE IMAGE GENERATOR
+// ============================================================================
+function formatSyncDigest({ episodeTitle = "", words = [], sentences = [] }) {
+    const wLines = Array.isArray(words) && words.length
+        ? words.map((w) => `- ${w.word || w} (${w.meaning || ""})`)
+        : ["- لا توجد كلمات"];
+    const sLines = Array.isArray(sentences) && sentences.length
+        ? sentences.map((s) => `- ${s.de || s} (${s.ar || ""})`)
+        : ["- لا توجد جمل"];
+
+    return [
+        `الدرس: ${episodeTitle}`,
+        "الكلمات:",
+        ...wLines,
+        "الجمل:",
+        ...sLines
+    ].join("\n");
+}
+
+function buildFallbackSceneSvg(episodeTitle = "", episodeContext = "", scenePrompt = "") {
+    const title = String(episodeTitle || "مشهد الدرس").replace(/[<>&"]/g, "");
+    const desc = String(episodeContext || scenePrompt || "").slice(0, 110).replace(/[<>&"]/g, "");
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="360" viewBox="0 0 900 360">
+      <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#0f172a"/>
+          <stop offset="55%" stop-color="#1e293b"/>
+          <stop offset="100%" stop-color="#0369a1"/>
+        </linearGradient>
+      </defs>
+      <rect width="900" height="360" rx="20" fill="url(#bg)"/>
+      <circle cx="740" cy="80" r="120" fill="#38bdf8" fill-opacity="0.14"/>
+      <circle cx="150" cy="300" r="150" fill="#22c55e" fill-opacity="0.12"/>
+      <text x="450" y="145" text-anchor="middle" fill="#f8fafc" font-family="sans-serif" font-size="30" font-weight="bold">${title}</text>
+      <text x="450" y="195" text-anchor="middle" fill="#bae6fd" font-family="sans-serif" font-size="18">${desc}</text>
+    </svg>`;
+    return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
+}
+
+async function generateSceneImageFromApi(scenePrompt, episodeTitle = "", episodeContext = "") {
+    const promptText = [
+        "Clear realistic illustration for a German learning scene.",
+        scenePrompt || episodeContext || episodeTitle,
+        "No text or watermarks."
+    ]
+        .filter(Boolean)
+        .join(" - ");
+
+    if (ai) {
+        try {
+            if (typeof ai.models?.generateImages === "function") {
+                const imgResp = await Promise.race([
+                    ai.models.generateImages({
+                        model: IMAGE_MODEL,
+                        prompt: promptText,
+                        config: { numberOfImages: 1, outputMimeType: "image/png" }
+                    }),
+                    new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 15000))
+                ]);
+                const b64 = imgResp?.generatedImages?.[0]?.image?.imageBytes;
+                if (b64) {
+                    return { ok: true, imageDataUrl: `data:image/png;base64,${b64}` };
+                }
+            }
+        } catch (_) { }
+    }
+
+    return {
+        ok: true,
+        imageDataUrl: buildFallbackSceneSvg(episodeTitle, episodeContext, scenePrompt),
+        fallback: true
+    };
+}
+
+// ============================================================================
+// [06] API ROUTES
+// ============================================================================
+app.get("/api/health", (_req, res) => {
+    res.json({ ok: true, port: PORT, hasGeminiKey: Boolean(ai), model: MODEL, imageModel: IMAGE_MODEL });
+});
+
+app.post("/api/tts-de", async (req, res) => {
+    const text = String(req.body?.text || "").trim();
+    const speed = Number(req.body?.speed || 1.12);
+    const voiceGender = String(req.body?.voiceGender || "auto").trim();
+    if (!text) return res.status(400).json({ error: "النص مطلوب." });
+    const clampedSpeed = Number.isFinite(speed) ? Math.min(1.5, Math.max(0.5, speed)) : 1.12;
+    const audio = await synthesizeGermanEdgeTts(text, clampedSpeed, voiceGender);
+    return res.json(audio);
+});
+
+app.post("/api/translate", async (req, res) => {
+    const text = String(req.body?.text || "").trim();
+    const direction = req.body?.direction === "ar-to-de" ? "ar-to-de" : "de-to-ar";
+    if (!text) return res.status(400).json({ error: "النص مطلوب." });
+
+    if (ai) {
+        try {
+            const prompt =
+                direction === "ar-to-de"
+                    ? `ترجم الجملة العربية التالية إلى ألمانية صحيحة ومباشرة (مستوى A1/A2)، وأعد الجملة الألمانية فقط بدون علامات اقتباس أو شرح:\n${text}`
+                    : `ترجم الجملة الألمانية التالية إلى عربية واضحة ومختصرة، وأعد الترجمة فقط بدون شرح:\n${text}`;
+
+            const response = await Promise.race([
+                ai.models.generateContent({ model: MODEL, contents: prompt }),
+                new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 10000))
+            ]);
+            const out = String(response?.text || "").trim();
+            if (out) return res.json({ ok: true, translation: out });
+        } catch (_) { }
+    }
+
+    return res.json({ ok: true, translation: fallbackTranslate(text, direction) });
+});
+
+app.post("/api/sync-summary", (req, res) => {
+    const digest = formatSyncDigest(req.body || {});
+    return res.json({ ok: true, digest });
+});
+
+app.post("/api/generate-scene-image", async (req, res) => {
+    const { scenePrompt = "", episodeTitle = "", episodeContext = "" } = req.body || {};
+    const result = await generateSceneImageFromApi(scenePrompt, episodeTitle, episodeContext);
+    return res.json({ ok: true, imageDataUrl: result.imageDataUrl, fallback: Boolean(result.fallback) });
+});
+
+app.post("/api/coach", async (req, res) => {
+    const {
+        scenario = "airport",
+        episodeTitle = "",
+        episodeContext = "",
+        targetWords = [],
+        messages = [],
+        userMessage = ""
+    } = req.body || {};
+
+    const cleanMsg = String(userMessage || "").trim();
+    if (!cleanMsg) {
+        return res.status(400).json({ error: "اكتب أو انطق رسالة أولاً." });
+    }
+
+    const prompt = buildGeminiPrompt({
+        scenario,
+        episodeTitle,
+        episodeContext,
+        targetWords,
+        messages,
+        userMessage: cleanMsg
+    });
+
+    let replyObj;
+
+    if (ai) {
+        try {
+            const response = await Promise.race([
+                ai.models.generateContent({
+                    model: MODEL,
+                    contents: prompt,
+                    config: { responseMimeType: "application/json" }
+                }),
+                new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 14000))
+            ]);
+
+            const raw = String(response?.text || "").trim();
+            const match = raw.match(/\{[\s\S]*\}/);
+            const parsed = JSON.parse(match ? match[0] : raw);
+
+            const germanReply =
+                typeof parsed.germanReply === "string" && parsed.germanReply.trim()
+                    ? parsed.germanReply.trim()
+                    : "Kannst du das bitte noch einmal sagen?";
+
+            replyObj = {
+                feedbackAr:
+                    typeof parsed.feedbackAr === "string" && parsed.feedbackAr.trim()
+                        ? parsed.feedbackAr.trim()
+                        : "عاش يا صاحبي، كمل كلامك! 🔥",
+                germanReply,
+                germanTranslation:
+                    typeof parsed.germanTranslation === "string" && parsed.germanTranslation.trim()
+                        ? parsed.germanTranslation.trim()
+                        : fallbackTranslate(germanReply, "de-to-ar"),
+                nextHint: typeof parsed.nextHint === "string" ? parsed.nextHint.trim() : ""
+            };
+        } catch (_err) {
+            replyObj = fallbackReply(cleanMsg, scenario);
+        }
+    } else {
+        replyObj = fallbackReply(cleanMsg, scenario);
+    }
+
+    const audio = await synthesizeGermanEdgeTts(replyObj.germanReply, 1.12, "auto");
+    return res.json({
+        ...replyObj,
+        ...audio
+    });
+});
+
+// ============================================================================
+// [07] SERVER STARTUP
+// ============================================================================
+const server = app.listen(PORT, "0.0.0.0", () => {
+    console.log(
+        `✅ Server running at http://127.0.0.1:${PORT} | Gemini Key: ${ai ? "Configured" : "Missing"} | Model: ${MODEL}`
+    );
+});
+
+server.on("error", (err) => {
+    console.error("❌ Server error:", err.message);
+});

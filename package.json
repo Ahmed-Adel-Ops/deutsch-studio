@@ -1,0 +1,16 @@
+{
+    "name": "deutsch-studio-coach",
+    "version": "1.0.0",
+    "type": "module",
+    "scripts": {
+        "start": "node server.js"
+    },
+    "dependencies": {
+        "@google/genai": "^1.52.0",
+        "@google/generative-ai": "^0.24.1",
+        "cors": "^2.8.6",
+        "dotenv": "^16.6.1",
+        "express": "^4.22.3",
+        "groq-sdk": "^1.6.0"
+    }
+}

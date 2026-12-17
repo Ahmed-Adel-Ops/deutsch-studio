@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<head>
+    <!-- === SECTION: HEAD & ASSETS === -->
+    <meta charset="UTF-8" />
+    <link rel="manifest" href="manifest.json" />
+    <meta name="theme-color" content="#0f172a" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Deutsch-Studio | العوالم الأربعة وتبويب الأفعال</title>
+
+    <!-- ✅ Google Identity Services (للـ Google Drive Sync) -->
+    <meta name="google-signin-client_id"
+        content="254844456324-mtf60m1d0ra7bug7602l1f3q8i9es4f4.apps.googleusercontent.com" />
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="style.css" />
+</head>
+
+<body>
+    <!-- === SECTION: TOPBAR NAVIGATION === -->
+    <header class="topbar">
+        <div class="brand">
+            <span class="logo-badge">DE</span>
+            <div>
+                <h1>Deutsch-Studio</h1>
+                <p class="subtitle">قصة أحمد من الصفر • 4 عوالم + مخازن وتصدير</p>
+            </div>
+        </div>
+
+        <div class="top-actions">
+            <button id="btn-home" type="button" class="nav-pill">الرئيسية (العوالم الـ 4)</button>
+            <button id="btn-verbs" type="button" class="nav-pill">
+                الأفعال <span id="verbs-badge" class="badge">0</span>
+            </button>
+            <button id="btn-vault" type="button" class="nav-pill warning-pill">
+                خزان الكلمات <span id="vault-badge" class="badge">0</span>
+            </button>
+            <button id="btn-sentences" type="button" class="nav-pill">
+                مخزن الجمل <span id="sentences-badge" class="badge">0</span>
+            </button>
+            <button id="btn-gemini-sync" type="button" class="nav-pill">تصدير Gemini</button>
+            <button id="export-btn" type="button">حفظ نسخة</button>
+            <label class="import-label">
+                استرجاع
+                <input type="file" id="import-input" accept=".json" hidden />
+            </label>
+            <button id="theme-toggle" type="button">الوضع الليلي</button>
+        </div>
+    </header>
+
+    <!-- === SECTION: GATE BANNER === -->
+    <div id="gate-banner" class="gate-banner hidden">
+        <span>🔒 <strong>بوابة الحارس الذكي:</strong> لديك كلمات مستحقة في الخزان؛ اجتز الاختبار بنسبة
+            <strong>80%</strong> لفتح بقية العوالم!</span>
+        <button id="gate-open-btn" type="button" class="primary-btn">افتح اختبار الخزان</button>
+    </div>
+
+    <!-- === SECTION: VIEW HOME (4 WORLDS) === -->
+    <section id="view-home" class="home-view active">
+        <div class="hero-box">
+            <h2>رحلة أحمد في ألمانيا: من الصفر إلى الطلاقة</h2>
+            <p>اختر العالم الذي تريد دخوله اليوم — جميع العوالم تتشارك نفس الكلمات، نفس القصة، وتبويب الأفعال، والتقدم
+                المحفوظ.</p>
+        </div>
+
+        <div class="worlds-grid">
+            <button class="world-card w-lesson" data-world="lesson" type="button">
+                <span class="world-num">01 • المسلسل اليومي</span>
+                <h3>الدرس اليومي</h3>
+                <p>متابعة قصة أحمد حلقة بحلقة من مطار برلين (0% ألماني) إلى العمل والإدارة، بخطوات يومية متسلسلة.</p>
+                <span class="world-cta" id="home-episode-label">الحلقة 1: الهبوط في برلين ←</span>
+            </button>
+
+            <button class="world-card w-reading" data-world="reading" type="button">
+                <span class="world-num">02 • Input & Books</span>
+                <h3>القراءة</h3>
+                <p>مواقف حياتية، كتب وقصص متدرجة، أو لصق/رفع أي كتاب مع نطق فوري وألوان der/die/das وإرسال للخزان.</p>
+                <span class="world-cta">ادخل عالم القراءة ←</span>
+            </button>
+
+            <button class="world-card w-writing" data-world="writing" type="button">
+                <span class="world-num">03 • Output & Identity</span>
+                <h3>الكتابة</h3>
+                <p>تفعيل الكلمات في جملك، وبناء مفكرة «أنا بالألماني» المتنامية يومياً مع اختبار الكتابة والمايك.</p>
+                <span class="world-cta" id="home-profile-label">فقرتك تضم جملة واحدة ←</span>
+            </button>
+
+            <button class="world-card w-ai" data-world="ai" type="button">
+                <span class="world-num">04 • Live Speaking</span>
+                <h3>المحادثة مع الـ AI</h3>
+                <p>تحدث بصوتك عبر المايك مع شخصيات المسلسل (موظف المطار، زميل العمل، المدير) واستمع لردهم المباشر.</p>
+                <span class="world-cta">ابدأ المحادثة الصوتية ←</span>
+            </button>
+        </div>
+    </section>
+
+    <!-- === SECTION: VIEW 01 - DAILY LESSON === -->
+    <section id="view-lesson" class="world-view hidden">
+        <div class="world-container">
+            <div class="panel">
+                <div class="panel-header">
+                    <div>
+                        <span class="tag input-tag">عالم الدرس اليومي — مسلسل أحمد</span>
+                        <h2 id="ep-title">الحلقة 1</h2>
+                    </div>
+                    <div class="row-actions">
+                        <select id="episode-select" aria-label="اختر الحلقة"></select>
+                        <button id="ep-speak-normal" type="button">استمع (1.0x)</button>
+                        <button id="ep-speak-slow" type="button">بطيء (0.7x)</button>
+                    </div>
+                </div>
+
+                <div class="steps-bar">
+                    <button class="step-pill active" data-step="1" type="button">1. مشهد القصة (Input)</button>
+                    <button class="step-pill" data-step="2" type="button">2. تطبيق الكلمات (Output)</button>
+                    <button class="step-pill" data-step="3" type="button">3. ربط بالخزان والمحادثة</button>
+                </div>
+
+                <div id="ep-step-1" class="step-content">
+                    <p class="story-context" id="ep-context"></p>
+
+                    <div id="ep-scene-box" class="scene-box">
+                        <div id="ep-scene-visual" class="scene-visual"
+                            style="position: relative; width: 100%; min-height: 150px; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; margin-bottom: 10px;">
+                        </div>
+                        <div id="ep-scene-prompt" class="helper-note"></div>
+                        <button id="copy-full-prompt" type="button" class="nav-pill" style="margin-top: 8px;">
+                            📋 نسخ وصف المشهد لأداة توليد صور خارجية
+                        </button>
+                    </div>
+
+                    <div id="ep-german-text" class="german-text" dir="ltr" style="margin-top: 12px;"></div>
+                    <p class="helper-note">قف بالماوس على أي فعل لرؤية تصريفاته، أو اضغط على أي كلمة لنطقها وإضافتها
+                        للخزان.</p>
+                </div>
+
+                <div id="ep-step-2" class="step-content hidden">
+                    <p class="helper-note">اكتب جملة أو جملتين تصف ما يفعله أحمد في هذا المشهد مستخدماً كلمات الحلقة:
+                    </p>
+                    <div id="ep-targets" class="target-chips" dir="ltr"></div>
+                    <textarea id="ep-output-input" dir="ltr" rows="4"
+                        placeholder="Schreib hier deine Sätze zur Episode..."></textarea>
+                    <div id="ep-output-status" class="feedback-box"></div>
+                </div>
+
+                <div id="ep-step-3" class="step-content hidden">
+                    <p class="helper-note">أكمل حلقتك اليومية ثم انتقل مباشرة لمحاكاة المشهد صوتياً أو أضف جملة لـ «أنا
+                        بالألماني»:</p>
+                    <div class="row-actions">
+                        <button id="ep-go-ai" type="button" class="primary-btn">تحدث مع شخصية الحلقة</button>
+                        <button id="ep-go-writing" type="button">اذهب لتطوير «أنا بالألماني»</button>
+                        <button id="ep-complete-btn" type="button" class="success-btn">إتمام الحلقة وفتح التالية
+                            ✓</button>
+                    </div>
+                    <div id="ep-done-msg" class="feedback-box"></div>
+                </div>
+
+                <div id="shared-inspector" class="inspector-card hidden">
+                    <div class="inspector-top">
+                        <div>
+                            <span id="insp-article" class="article-pill"></span>
+                            <strong id="insp-word" dir="ltr"></strong>
+                        </div>
+                        <div class="row-actions">
+                            <button id="insp-speak" type="button">نطق</button>
+                            <button id="insp-to-vault" type="button" class="warning-btn">+ للخزان</button>
+                        </div>
+                    </div>
+                    <input type="text" id="insp-meaning" placeholder="اكتب أو عدّل المعنى بالعربية..." />
+                    <p id="insp-grammar" class="grammar-text"></p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- === SECTION: VIEW 02 - READING === -->
+    <section id="view-reading" class="world-view hidden">
+        <div class="world-container">
+            <div class="panel">
+                <div class="panel-header">
+                    <div>
+                        <span class="tag input-tag">عالم القراءة — مواقف وكتب</span>
+                        <h2>مكتبة القراءة التفاعلية</h2>
+                    </div>
+                    <div class="row-actions">
+                        <button class="sub-tab active" data-rmode="situations" type="button">مواقف حياتية</button>
+                        <button class="sub-tab" data-rmode="books" type="button">كتب وقصص</button>
+                        <button id="toggle-book-form" type="button" class="primary-btn">+ أضف كتاب/نص</button>
+                    </div>
+                </div>
+
+                <div id="book-form-box" class="custom-box hidden">
+                    <input type="text" id="new-book-title" placeholder="اسم الكتاب أو الفصل..." />
+                    <div class="row-actions" style="margin: 8px 0;">
+                        <label class="import-label">
+                            📂 ارفع ملف كتاب من الجهاز (.txt / .md)
+                            <input type="file" id="book-file-input" accept=".txt,.md,.csv,.json" hidden />
+                        </label>
+                        <span id="book-file-name" class="helper-note">لم يتم اختيار ملف بعد</span>
+                    </div>
+                    <textarea id="new-book-text" dir="ltr" rows="5"
+                        placeholder="الصق نص الكتاب الألماني هنا أو ارفع ملفاً من جهازك..."></textarea>
+                    <div class="row-actions">
+                        <button id="save-book-btn" type="button" class="primary-btn">حفظ الكتاب</button>
+                        <button id="cancel-book-btn" type="button">إلغاء</button>
+                    </div>
+                </div>
+
+                <div class="row-actions">
+                    <select id="reading-select" aria-label="اختر نص القراءة"></select>
+                    <button id="read-speak-normal" type="button">نطق (1.0x)</button>
+                    <button id="read-speak-slow" type="button">بطيء (0.7x)</button>
+                </div>
+
+                <div class="legend">
+                    <span class="dot der">der (مذكر)</span>
+                    <span class="dot die">die (مؤنث)</span>
+                    <span class="dot das">das (محايد)</span>
+                    <span class="dot vault-dot">موجودة في الخزان</span>
+                </div>
+
+                <div id="reading-text" class="german-text" dir="ltr"></div>
+                <p class="helper-note">قف بالماوس على أي فعل لرؤية تصريفاته، أو اضغط على أي كلمة لسماع نطقها أو إضافتها
+                    للخزان.</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- === SECTION: VIEW 03 - WRITING & PROFILE === -->
+    <section id="view-writing" class="world-view hidden">
+        <div class="studio-grid">
+            <div class="panel">
+                <div class="panel-header">
+                    <div>
+                        <span class="tag output-tag">الكتابة الحرة وتفعيل الكلمات</span>
+                        <h2>مختبر تكوين الجمل</h2>
+                    </div>
+                    <span id="write-counter" class="counter-badge">0 / 0 مُفعّلة</span>
+                </div>
+
+                <div id="write-targets" class="target-chips" dir="ltr"></div>
+                <textarea id="write-editor" dir="ltr" rows="6" placeholder="اكتب جملك بالألمانية هنا..."></textarea>
+                <div class="row-actions">
+                    <button id="write-speak-btn" type="button" class="primary-btn">اسمع نطق جملك</button>
+                    <button id="write-clear-btn" type="button">مسح</button>
+                </div>
+                <div id="write-feedback" class="feedback-box"></div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-header">
+                    <div>
+                        <span class="tag warning-tag">هويتك المتراكمة يومياً</span>
+                        <h2>أنا بالألماني (Mein Profil)</h2>
+                    </div>
+                </div>
+
+                <div class="profile-add-form">
+                    <input type="text" id="prof-de" dir="ltr"
+                        placeholder="جملة جديدة بالألمانية (مثال: Ich komme aus Ägypten.)" />
+                    <input type="text" id="prof-ar" placeholder="الترجمة العربية (مثال: أنا من مصر.)" />
+                    <button id="prof-add-btn" type="button" class="primary-btn">+ أضف لفقرتي المتنامية</button>
+                </div>
+
+                <div id="prof-list" class="profile-list"></div>
+            </div>
+        </div>
+    </section>
+
+    <!-- === SECTION: VIEW 04 - AI ROLEPLAY === -->
+    <section id="view-ai" class="world-view hidden">
+        <div class="world-container">
+            <div class="panel">
+                <div class="panel-header">
+                    <div>
+                        <span class="tag input-tag">Live Roleplay & Voice</span>
+                        <h2>المحادثة المباشرة مع شخصيات المسلسل</h2>
+                    </div>
+                    <select id="ai-scenario-select" aria-label="اختر سيناريو المحادثة">
+                        <option value="airport">مشهد 1: موظف الجوازات في مطار برلين (A0/A1)</option>
+                        <option value="colleague">مشهد 2: زميل العمل لوكاس في أول يوم (A1/A2)</option>
+                        <option value="manager">مشهد 3: مناقشة خطة وحل مشكلة مع المدير (B1)</option>
+                    </select>
+                </div>
+
+                <div id="ai-chat-log" class="chat-log"></div>
+
+                <div class="ai-controls">
+                    <button id="ai-mic-btn" type="button" class="warning-btn">🎤 تحدث بالمايك (ألماني)</button>
+                    <input type="text" id="ai-text-input" dir="ltr"
+                        placeholder="أو اكتب ردك بالألمانية هنا واضغط إرسال..." />
+                    <button id="ai-send-btn" type="button" class="primary-btn">إرسال</button>
+                    <button id="ai-reset-btn" type="button">بدء المشهد من جديد</button>
+                </div>
+                <div id="ai-status" class="helper-note">النطق الصوتي مضبوط على الألمانية فقط (de-DE).</div>
+            </div>
+        </div>
+    </section>
+
+    <!-- === SECTION: VIEW VERBS === -->
+    <section id="view-verbs" class="world-view hidden">
+        <div class="world-container">
+            <div class="panel">
+                <div class="panel-header">
+                    <div>
+                        <span class="tag input-tag">مختبر تصريف الأفعال</span>
+                        <h2>تبويب الأفعال (منتظم • شاذ • مركب/منفصل)</h2>
+                    </div>
+                </div>
+
+                <div class="custom-box" style="margin-bottom: 16px;">
+                    <div class="row-actions" style="flex-wrap: wrap; margin-bottom: 10px;">
+                        <input type="text" id="verb-infinitive-input" dir="ltr" placeholder="أصل الفعل (مثال: kommen)"
+                            style="min-width: 170px;" />
+                        <select id="verb-type-select" aria-label="نوع الفعل">
+                            <option value="regular">فعل منتظم</option>
+                            <option value="irregular">فعل شاذ / متغير</option>
+                            <option value="compound">فعل مركب / منفصل</option>
+                        </select>
+                        <input type="text" id="verb-meaning-input" placeholder="المعنى بالعربية (اختياري)"
+                            style="min-width: 170px;" />
+                        <button id="verb-save-btn" type="button" class="warning-btn">+ حفظ في خانة الأفعال</button>
+                    </div>
+
+                    <strong id="verb-preview-title" dir="ltr"
+                        style="font-size: 18px; display:block; margin-bottom: 10px;"></strong>
+                    <div id="verb-conjugation-grid"
+                        style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px;">
+                    </div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px;">
+                    <div style="padding: 12px; border-radius: 16px; border: 2px solid #3b82f6;">
+                        <h3 style="color: #60a5fa; margin-top: 0;">1. أفعال منتظمة</h3>
+                        <div id="verbs-col-regular" style="display: grid; gap: 10px;"></div>
+                    </div>
+
+                    <div style="padding: 12px; border-radius: 16px; border: 2px solid #f59e0b;">
+                        <h3 style="color: #fbbf24; margin-top: 0;">2. أفعال شاذة / متغيرة</h3>
+                        <div id="verbs-col-irregular" style="display: grid; gap: 10px;"></div>
+                    </div>
+
+                    <div style="padding: 12px; border-radius: 16px; border: 2px solid #10b981;">
+                        <h3 style="color: #34d399; margin-top: 0;">3. أفعال مركبة / منفصلة</h3>
+                        <div id="verbs-col-compound" style="display: grid; gap: 10px;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- === SECTION: VIEW VAULT (WORDS) === -->
+    <section id="view-vault" class="world-view hidden">
+        <div class="world-container">
+            <div class="panel">
+                <div class="panel-header">
+                    <div>
+                        <span class="tag warning-tag">خزان الكلمات — تقسيم الدماغ (der • das • die)</span>
+                        <h2>خزان الكلمات المحفوظة</h2>
+                    </div>
+                </div>
+
+                <div id="vault-quiz-box" class="custom-box" style="margin-bottom: 16px;"></div>
+                <div id="vault-brain-diagram" style="margin-bottom: 16px;"></div>
+                <div id="vault-grid" class="vault-grid"></div>
+            </div>
+        </div>
+    </section>
+
+    <!-- === SECTION: VIEW SENTENCES STORE (4 CATEGORIES) === -->
+    <section id="view-sentences" class="world-view hidden">
+        <div class="world-container">
+            <div class="panel">
+                <div class="panel-header">
+                    <div>
+                        <span class="tag output-tag">مخزن الجمل — 4 أقسام عملية</span>
+                        <h2>مخزن الجمل المحفوظة</h2>
+                    </div>
+                </div>
+
+                <!-- Sub-block A: Add Sentence Form -->
+                <div id="sentence-add-box" class="custom-box" style="margin-bottom: 14px;">
+                    <div class="row-actions" style="flex-wrap: wrap; margin-bottom: 10px;">
+                        <select id="sentence-cat-select" aria-label="قسم الجملة">
+                            <option value="core">1. جمل الدرس الأساسية (Kernsätze)</option>
+                            <option value="templates">2. قوالب جاهزة للتعديل (Satzbausteine)</option>
+                            <option value="daily">3. جمل الحياة اليومية والمواقف</option>
+                            <option value="review">4. جمل تحتاج تثبيت (Wiederholung)</option>
+                        </select>
+                        <input type="text" id="sentence-de-input" dir="ltr" placeholder="الجملة بالألمانية..."
+                            style="min-width: 220px; flex: 1;" />
+                        <input type="text" id="sentence-ar-input" placeholder="المعنى أو ملاحظة الاستخدام..."
+                            style="min-width: 200px; flex: 1;" />
+                        <button id="sentence-save-btn" type="button" class="primary-btn">+ حفظ الجملة</button>
+                    </div>
+                </div>
+
+                <!-- Sub-block B: Filter Tabs -->
+                <div id="sentence-filter-bar" class="row-actions" style="flex-wrap: wrap; margin-bottom: 14px;">
+                    <button class="sub-tab active" data-scat="all" type="button">الكل</button>
+                    <button class="sub-tab" data-scat="core" type="button">1. جمل الدرس الأساسية</button>
+                    <button class="sub-tab" data-scat="templates" type="button">2. قوالب للتعديل</button>
+                    <button class="sub-tab" data-scat="daily" type="button">3. الحياة اليومية</button>
+                    <button class="sub-tab" data-scat="review" type="button">4. تحتاج تثبيت</button>
+                </div>
+
+                <!-- Sub-block C: Categorized Columns / List -->
+                <div id="sentences-sections-grid"
+                    style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px;">
+                    <div id="scat-box-core" class="custom-box">
+                        <h3>1. جمل الدرس الأساسية</h3>
+                        <div id="sentences-list-core"></div>
+                    </div>
+
+                    <div id="scat-box-templates" class="custom-box">
+                        <h3>2. قوالب جاهزة للتعديل</h3>
+                        <div id="sentences-list-templates"></div>
+                    </div>
+
+                    <div id="scat-box-daily" class="custom-box">
+                        <h3>3. جمل الحياة اليومية</h3>
+                        <div id="sentences-list-daily"></div>
+                    </div>
+
+                    <div id="scat-box-review" class="custom-box">
+                        <h3>4. جمل تحتاج تثبيت</h3>
+                        <div id="sentences-list-review"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- === SECTION: VIEW GEMINI SYNC & EXPORT === -->
+    <section id="view-gemini-sync" class="world-view hidden">
+        <div class="world-container">
+            <div class="panel">
+                <div class="panel-header">
+                    <div>
+                        <span class="tag warning-tag">مزامنة يدوية مع محادثة Gemini الثابتة</span>
+                        <h2>مركز تصدير التقدم إلى Gemini</h2>
+                    </div>
+                </div>
+
+                <!-- Sub-block A: One-Time Fixed Chat Setup -->
+                <div id="gemini-setup-box" class="custom-box" style="margin-bottom: 14px;">
+                    <h3>أولاً: تأسيس المحادثة الثابتة في Gemini (مرة واحدة)</h3>
+                    <p class="helper-note">ثبّت محادثة واحدة في Gemini باسم «ممارسة الألماني» والصق فيها رسالة التأسيس
+                        دي مرة واحدة بس عشان يعرف أسلوبك العملي بدون شرح نظري طويل.</p>
+                    <button id="copy-gemini-setup-btn" type="button" class="nav-pill">📋 نسخ رسالة التأسيس
+                        الثابتة</button>
+                </div>
+
+                <!-- Sub-block B: Daily & Full Export Controls -->
+                <div id="gemini-export-controls" class="custom-box" style="margin-bottom: 14px;">
+                    <h3>ثانياً: تصدير تقدم اليوم أو الملخص الشامل</h3>
+                    <div class="row-actions" style="flex-wrap: wrap; margin-bottom: 10px;">
+                        <button id="export-gemini-today-btn" type="button" class="primary-btn">📋 نسخ تحديث اليوم لـ
+                            Gemini</button>
+                        <button id="export-gemini-full-btn" type="button" class="warning-btn">📦 نسخ الملخص الشامل
+                            المضغوط</button>
+                    </div>
+                    <textarea id="gemini-export-preview" rows="10" readonly
+                        placeholder="سيظهر هنا ملخص التصدير الجاهز للنسخ ولصقه في محادثتك الثابتة في Gemini..."></textarea>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- === SECTION: VERB HOVER POPOVER === -->
+    <div id="verb-hover-popover" class="hidden"
+        style="position: fixed; z-index: 9999; pointer-events: none; min-width: 220px; max-width: 290px; padding: 10px 12px; border-radius: 12px; background: #0f172a; color: #f8fafc; border: 1px solid #38bdf8; box-shadow: 0 12px 28px rgba(0,0,0,0.45); font-size: 13px;">
+    </div>
+
+    <!-- === SECTION: SCRIPTS === -->
+    <script>
+        if ("serviceWorker" in navigator) {
+            window.addEventListener("load", () => {
+                navigator.serviceWorker.register("service-worker.js");
+            });
+        }
+    </script>
+    <script src="app.js"></script>
+</body>
+
+</html>
