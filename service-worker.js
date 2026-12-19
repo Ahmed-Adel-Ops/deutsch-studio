@@ -1,4 +1,4 @@
-const CACHE_NAME = "deutsch-studio-v1";
+const CACHE_NAME = "deutsch-studio-v2";
 const CORE_ASSETS = [
     "./",
     "./index.html",
@@ -28,7 +28,6 @@ self.addEventListener("fetch", (event) => {
     const req = event.request;
     if (req.method !== "GET") return;
 
-    // لا تعترض طلبات API (السيرفر لازم يرد لايف)
     const url = new URL(req.url);
     if (url.pathname.startsWith("/api/")) return;
 

@@ -663,3 +663,245 @@ textarea {
     line-height: 1.6;
     resize: vertical;
 }
+
+/* ============================================================================
+   [17] NEW UI ENHANCEMENTS — HERO + GLASSMORPHISM + STATS + SESSION VIEW
+   ============================================================================ */
+
+/* === Hero Section === */
+.hero-box {
+    background: linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(2, 6, 23, 0.98));
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 22px;
+    padding: 28px 24px;
+    margin-bottom: 24px;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
+}
+
+.hero-box::before {
+    content: "";
+    position: absolute;
+    top: -50%;
+    right: -20%;
+    width: 380px;
+    height: 380px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(56, 189, 248, 0.18), transparent 70%);
+    pointer-events: none;
+}
+
+.hero-box::after {
+    content: "";
+    position: absolute;
+    bottom: -40%;
+    left: -15%;
+    width: 320px;
+    height: 320px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(52, 211, 153, 0.14), transparent 70%);
+    pointer-events: none;
+}
+
+.hero-box>* {
+    position: relative;
+    z-index: 1;
+}
+
+.hero-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+    gap: 10px;
+    margin-bottom: 18px;
+}
+
+.hero-stat {
+    padding: 12px 10px;
+    border-radius: 14px;
+    background: rgba(30, 41, 59, 0.65);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    text-align: center;
+    backdrop-filter: blur(6px);
+    transition: transform 0.2s, border-color 0.2s;
+}
+
+.hero-stat:hover {
+    transform: translateY(-2px);
+    border-color: rgba(56, 189, 248, 0.5);
+}
+
+.hero-stat-icon {
+    font-size: 20px;
+    margin-bottom: 4px;
+}
+
+.hero-stat-value {
+    font-size: 22px;
+    font-weight: 800;
+    color: #38bdf8;
+    line-height: 1.1;
+}
+
+.hero-stat-label {
+    font-size: 11px;
+    color: #94a3b8;
+    margin-top: 2px;
+    font-weight: 700;
+}
+
+.hero-cta-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-top: 14px;
+}
+
+.hero-cta-btn {
+    padding: 11px 22px;
+    border-radius: 12px;
+    font-weight: 800;
+    font-size: 14px;
+    cursor: pointer;
+    transition: transform 0.2s, box-shadow 0.2s;
+    border: none;
+    font-family: 'Cairo', sans-serif;
+}
+
+.hero-cta-btn.primary {
+    background: linear-gradient(135deg, #38bdf8, #34d399);
+    color: #020617;
+    box-shadow: 0 6px 18px rgba(56, 189, 248, 0.35);
+}
+
+.hero-cta-btn.primary:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px rgba(56, 189, 248, 0.5);
+}
+
+.hero-cta-btn.secondary {
+    background: rgba(30, 41, 59, 0.85);
+    color: #cbd5e1;
+    border: 1px solid rgba(167, 139, 250, 0.5);
+}
+
+.hero-cta-btn.secondary:hover {
+    border-color: #a78bfa;
+    color: #a78bfa;
+}
+
+/* === Glassmorphism for World Cards === */
+.world-card {
+    backdrop-filter: blur(8px);
+    background: rgba(15, 23, 42, 0.75) !important;
+    border: 1.5px solid rgba(148, 163, 184, 0.2) !important;
+    transition: transform 0.25s, border-color 0.25s, box-shadow 0.25s, background 0.25s !important;
+}
+
+.world-card:hover {
+    background: rgba(15, 23, 42, 0.95) !important;
+    transform: translateY(-5px) scale(1.01) !important;
+    box-shadow: 0 16px 32px rgba(0, 0, 0, 0.35) !important;
+}
+
+/* === Topbar New Buttons (scrollable on small screens) === */
+.top-actions {
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+@media (max-width: 768px) {
+    .top-actions {
+        width: 100%;
+        justify-content: flex-start;
+    }
+
+    .top-actions button,
+    .top-actions .import-label {
+        font-size: 12px !important;
+        padding: 6px 10px !important;
+    }
+
+    .hero-stats {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .hero-box {
+        padding: 20px 16px;
+    }
+}
+
+/* === Session View Enhancements === */
+#session-view-wrap,
+#roadmap-view-wrap,
+#srs-review-wrap,
+#profile-view-wrap {
+    min-height: 200px;
+}
+
+/* === Badge/Pill Enhancements for New Views === */
+#view-session .panel,
+#view-roadmap .panel,
+#view-srs .panel,
+#view-profile .panel {
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+}
+
+/* === Scene Visual Enhancements === */
+.scene-visual img {
+    border-radius: 12px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    transition: transform 0.3s;
+}
+
+.scene-visual img:hover {
+    transform: scale(1.02);
+}
+
+/* === Smooth Fade-in for New Views === */
+@keyframes fadeInUp {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+#view-session.active>.world-container,
+#view-roadmap.active>.world-container,
+#view-srs.active>.world-container,
+#view-profile.active>.world-container {
+    animation: fadeInUp 0.35s ease-out;
+}
+
+/* === Better Focus States for Accessibility === */
+.hero-cta-btn:focus,
+.top-actions button:focus {
+    outline: 2px solid #38bdf8;
+    outline-offset: 2px;
+}
+
+/* === Scrollbar Polish (Dark) === */
+body.dark ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+
+body.dark ::-webkit-scrollbar-track {
+    background: #0b1120;
+}
+
+body.dark ::-webkit-scrollbar-thumb {
+    background: #1e293b;
+    border-radius: 6px;
+}
+
+body.dark ::-webkit-scrollbar-thumb:hover {
+    background: #334155;
+}

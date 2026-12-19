@@ -4,15 +4,17 @@
 <head>
     <!-- === SECTION: HEAD & ASSETS === -->
     <meta charset="UTF-8" />
-    <link rel="manifest" href="manifest.json" />
-    <meta name="theme-color" content="#0f172a" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Deutsch-Studio | العوالم الأربعة وتبويب الأفعال</title>
+    <title>Deutsch-Studio | رحلة أحمد في ألمانيا</title>
 
     <!-- ✅ Google Identity Services (للـ Google Drive Sync) -->
     <meta name="google-signin-client_id"
         content="254844456324-mtf60m1d0ra7bug7602l1f3q8i9es4f4.apps.googleusercontent.com" />
     <script src="https://accounts.google.com/gsi/client" async defer></script>
+
+    <!-- ✅ PWA Manifest -->
+    <link rel="manifest" href="manifest.json" />
+    <meta name="theme-color" content="#0f172a" />
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -33,6 +35,14 @@
 
         <div class="top-actions">
             <button id="btn-home" type="button" class="nav-pill">الرئيسية (العوالم الـ 4)</button>
+            <button id="btn-session" type="button" class="nav-pill" style="border-color:#38bdf8;color:#38bdf8;">🎯 جلسة
+                اليوم</button>
+            <button id="btn-roadmap" type="button" class="nav-pill" style="border-color:#a78bfa;color:#a78bfa;">🗺️
+                رحلتي</button>
+            <button id="btn-srs" type="button" class="nav-pill" style="border-color:#fbbf24;color:#fbbf24;">📝 مراجعة
+                اليوم</button>
+            <button id="btn-profile" type="button" class="nav-pill" style="border-color:#34d399;color:#34d399;">👤
+                حسابي</button>
             <button id="btn-verbs" type="button" class="nav-pill">
                 الأفعال <span id="verbs-badge" class="badge">0</span>
             </button>
@@ -59,12 +69,48 @@
         <button id="gate-open-btn" type="button" class="primary-btn">افتح اختبار الخزان</button>
     </div>
 
-    <!-- === SECTION: VIEW HOME (4 WORLDS) === -->
+    <!-- === SECTION: VIEW HOME (NEW HERO + 4 WORLDS) === -->
     <section id="view-home" class="home-view active">
-        <div class="hero-box">
+        <!-- ✅ Hero Section جديد -->
+        <div class="hero-box" id="home-hero">
+            <div class="hero-stats" id="home-hero-stats">
+                <div class="hero-stat">
+                    <div class="hero-stat-icon">⭐</div>
+                    <div class="hero-stat-value" id="hero-xp">0</div>
+                    <div class="hero-stat-label">XP</div>
+                </div>
+                <div class="hero-stat">
+                    <div class="hero-stat-icon">🔥</div>
+                    <div class="hero-stat-value" id="hero-streak">0</div>
+                    <div class="hero-stat-label">Streak</div>
+                </div>
+                <div class="hero-stat">
+                    <div class="hero-stat-icon">📚</div>
+                    <div class="hero-stat-value" id="hero-words">0</div>
+                    <div class="hero-stat-label">كلمات</div>
+                </div>
+                <div class="hero-stat">
+                    <div class="hero-stat-icon">⚡</div>
+                    <div class="hero-stat-value" id="hero-verbs">0</div>
+                    <div class="hero-stat-label">أفعال</div>
+                </div>
+                <div class="hero-stat">
+                    <div class="hero-stat-icon">🎓</div>
+                    <div class="hero-stat-value" id="hero-level">A0</div>
+                    <div class="hero-stat-label">المستوى</div>
+                </div>
+            </div>
             <h2>رحلة أحمد في ألمانيا: من الصفر إلى الطلاقة</h2>
             <p>اختر العالم الذي تريد دخوله اليوم — جميع العوالم تتشارك نفس الكلمات، نفس القصة، وتبويب الأفعال، والتقدم
                 المحفوظ.</p>
+            <div class="hero-cta-row">
+                <button type="button" id="hero-start-session-btn" class="hero-cta-btn primary">
+                    🚀 ابدأ جلسة اليوم
+                </button>
+                <button type="button" id="hero-roadmap-btn" class="hero-cta-btn secondary">
+                    📊 رحلتي
+                </button>
+            </div>
         </div>
 
         <div class="worlds-grid">
@@ -98,6 +144,69 @@
         </div>
     </section>
 
+    <!-- === SECTION: VIEW SESSION (NEW) === -->
+    <section id="view-session" class="world-view hidden">
+        <div class="world-container">
+            <div class="panel">
+                <div class="panel-header">
+                    <div>
+                        <span class="tag input-tag" style="background:rgba(56,189,248,0.15);color:#38bdf8;">جلسة التعلم
+                            اليومية</span>
+                        <h2>🎯 جلسة اليوم</h2>
+                    </div>
+                </div>
+                <div id="session-view-wrap"></div>
+            </div>
+        </div>
+    </section>
+
+    <!-- === SECTION: VIEW ROADMAP (NEW) === -->
+    <section id="view-roadmap" class="world-view hidden">
+        <div class="world-container">
+            <div class="panel">
+                <div class="panel-header">
+                    <div>
+                        <span class="tag input-tag" style="background:rgba(167,139,250,0.15);color:#a78bfa;">خريطة
+                            الطريق</span>
+                        <h2>🗺️ رحلتي</h2>
+                    </div>
+                </div>
+                <div id="roadmap-view-wrap"></div>
+            </div>
+        </div>
+    </section>
+
+    <!-- === SECTION: VIEW SRS (NEW) === -->
+    <section id="view-srs" class="world-view hidden">
+        <div class="world-container">
+            <div class="panel">
+                <div class="panel-header">
+                    <div>
+                        <span class="tag input-tag" style="background:rgba(251,191,36,0.15);color:#fbbf24;">المراجعة
+                            الذكية</span>
+                        <h2>📝 مراجعة اليوم</h2>
+                    </div>
+                </div>
+                <div id="srs-review-wrap"></div>
+            </div>
+        </div>
+    </section>
+
+    <!-- === SECTION: VIEW PROFILE (NEW) === -->
+    <section id="view-profile" class="world-view hidden">
+        <div class="world-container">
+            <div class="panel">
+                <div class="panel-header">
+                    <div>
+                        <span class="tag input-tag" style="background:rgba(52,211,153,0.15);color:#34d399;">حسابي</span>
+                        <h2>👤 حسابي</h2>
+                    </div>
+                </div>
+                <div id="profile-view-wrap"></div>
+            </div>
+        </div>
+    </section>
+
     <!-- === SECTION: VIEW 01 - DAILY LESSON === -->
     <section id="view-lesson" class="world-view hidden">
         <div class="world-container">
@@ -126,6 +235,16 @@
                     <div id="ep-scene-box" class="scene-box">
                         <div id="ep-scene-visual" class="scene-visual"
                             style="position: relative; width: 100%; min-height: 150px; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; margin-bottom: 10px;">
+                        </div>
+                        <div class="row-actions" style="margin-bottom: 8px; flex-wrap: wrap;">
+                            <button type="button" id="ep-scene-regenerate-btn"
+                                style="padding:6px 12px;border-radius:9px;border:1px solid rgba(56,189,248,0.5);background:rgba(14,165,233,0.18);color:#bae6fd;font-weight:700;cursor:pointer;font-size:12px;">🎨
+                                صورة جديدة</button>
+                            <label
+                                style="padding:6px 12px;border-radius:9px;border:1px solid rgba(52,211,153,0.5);background:rgba(16,185,129,0.18);color:#a7f3d0;font-weight:700;cursor:pointer;font-size:12px;">
+                                📤 رفع صورة
+                                <input type="file" id="ep-scene-upload-input" accept="image/*" style="display:none;" />
+                            </label>
                         </div>
                         <div id="ep-scene-prompt" class="helper-note"></div>
                         <button id="copy-full-prompt" type="button" class="nav-pill" style="margin-top: 8px;">
@@ -382,7 +501,6 @@
                     </div>
                 </div>
 
-                <!-- Sub-block A: Add Sentence Form -->
                 <div id="sentence-add-box" class="custom-box" style="margin-bottom: 14px;">
                     <div class="row-actions" style="flex-wrap: wrap; margin-bottom: 10px;">
                         <select id="sentence-cat-select" aria-label="قسم الجملة">
@@ -399,7 +517,6 @@
                     </div>
                 </div>
 
-                <!-- Sub-block B: Filter Tabs -->
                 <div id="sentence-filter-bar" class="row-actions" style="flex-wrap: wrap; margin-bottom: 14px;">
                     <button class="sub-tab active" data-scat="all" type="button">الكل</button>
                     <button class="sub-tab" data-scat="core" type="button">1. جمل الدرس الأساسية</button>
@@ -408,7 +525,6 @@
                     <button class="sub-tab" data-scat="review" type="button">4. تحتاج تثبيت</button>
                 </div>
 
-                <!-- Sub-block C: Categorized Columns / List -->
                 <div id="sentences-sections-grid"
                     style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px;">
                     <div id="scat-box-core" class="custom-box">
@@ -446,7 +562,6 @@
                     </div>
                 </div>
 
-                <!-- Sub-block A: One-Time Fixed Chat Setup -->
                 <div id="gemini-setup-box" class="custom-box" style="margin-bottom: 14px;">
                     <h3>أولاً: تأسيس المحادثة الثابتة في Gemini (مرة واحدة)</h3>
                     <p class="helper-note">ثبّت محادثة واحدة في Gemini باسم «ممارسة الألماني» والصق فيها رسالة التأسيس
@@ -455,7 +570,6 @@
                         الثابتة</button>
                 </div>
 
-                <!-- Sub-block B: Daily & Full Export Controls -->
                 <div id="gemini-export-controls" class="custom-box" style="margin-bottom: 14px;">
                     <h3>ثانياً: تصدير تقدم اليوم أو الملخص الشامل</h3>
                     <div class="row-actions" style="flex-wrap: wrap; margin-bottom: 10px;">
@@ -477,13 +591,6 @@
     </div>
 
     <!-- === SECTION: SCRIPTS === -->
-    <script>
-        if ("serviceWorker" in navigator) {
-            window.addEventListener("load", () => {
-                navigator.serviceWorker.register("service-worker.js");
-            });
-        }
-    </script>
     <script src="app.js"></script>
 </body>
 
