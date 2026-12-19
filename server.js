@@ -52,19 +52,9 @@ let workingPythonBin = null;
 // ============================================================================
 // [03] COACH PROMPT, TRANSLATION & FALLBACK REPLIES
 // ============================================================================
-function buildGeminiPrompt({
-    scenario,
-    episodeTitle,
-    episodeContext,
-    targetWords,
-    messages,
-    userMessage
-}) {
+function buildGeminiPrompt({ scenario, episodeTitle, episodeContext, targetWords, messages, userMessage }) {
     const history = Array.isArray(messages)
-        ? messages
-            .slice(-4)
-            .map((m) => `${m.role === "user" ? "أحمد" : "المدرب"}: ${m.content}`)
-            .join("\n")
+        ? messages.slice(-4).map((m) => `${m.role === "user" ? "أحمد" : "المدرب"}: ${m.content}`).join("\n")
         : "";
 
     return [
@@ -82,16 +72,12 @@ function buildGeminiPrompt({
         Array.isArray(targetWords) && targetWords.length ? `كلمات الدرس: ${targetWords.join(", ")}` : "",
         history ? `آخر الحوار:\n${history}` : "",
         `أحمد قال: ${userMessage}`
-    ]
-        .filter(Boolean)
-        .join("\n");
+    ].filter(Boolean).join("\n");
 }
 
 function fallbackReply(userMessage = "", scenario = "airport") {
     const clean = String(userMessage || "").trim();
-    const hasGerman = /[äöüßÄÖÜ]|\b(ich|bin|heiße|komme|hallo|guten|bitte|danke|wo|was|wie|moin|servus)\b/i.test(
-        clean
-    );
+    const hasGerman = /[äöüßÄÖÜ]|\b(ich|bin|heiße|komme|hallo|guten|bitte|danke|wo|was|wie|moin|servus)\b/i.test(clean);
 
     if (!hasGerman) {
         return {
@@ -140,9 +126,7 @@ function fallbackTranslate(text = "", direction = "de-to-ar") {
         return "Ich lerne jeden Tag Deutsch.";
     }
 
-    if (lower.includes("ich bin") && (lower.includes("jahre alt") || lower.includes("jahra alt"))) {
-        return "أنا عمري ... سنة.";
-    }
+    if (lower.includes("ich bin") && (lower.includes("jahre alt") || lower.includes("jahra alt"))) return "أنا عمري ... سنة.";
     if (lower.includes("ich heiße") && lower.includes("ägypten")) return "اسمي أحمد وأنا من مصر.";
     if (lower.includes("kaffee")) return "أريد قهوة من فضلك.";
     if (lower.includes("reisepass")) return "هذا جواز سفري.";
@@ -170,50 +154,24 @@ async function synthesizeGermanEdgeTts(text, speedRate = 1.12, voiceGender = "au
     const voiceList = pickVoiceList(voiceGender);
     const pct = Math.round((speedRate - 1) * 100);
     const rateStr = `${pct >= 0 ? "+" : ""}${pct}%`;
-    const cacheKey = crypto
-        .createHash("sha1")
-        .update(`DE_TTS|${voiceGender}|${voiceList.join(",")}|${rateStr}|${clean}`)
-        .digest("hex");
+    const cacheKey = crypto.createHash("sha1").update(`DE_TTS|${voiceGender}|${voiceList.join(",")}|${rateStr}|${clean}`).digest("hex");
 
     if (ttsCache.has(cacheKey)) return ttsCache.get(cacheKey);
 
-    const tmpFile = path.join(
-        os.tmpdir(),
-        `de_voice_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.mp3`
-    );
-
+    const tmpFile = path.join(os.tmpdir(), `de_voice_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.mp3`);
     const candidates = workingPythonBin ? [workingPythonBin, ...PYTHON_BINS] : PYTHON_BINS;
 
     try {
         for (const voice of voiceList) {
-            const args = [
-                "-m",
-                "edge_tts",
-                "--voice",
-                voice,
-                `--rate=${rateStr}`,
-                "--pitch=+0Hz",
-                "--text",
-                clean,
-                "--write-media",
-                tmpFile
-            ];
-
+            const args = ["-m", "edge_tts", "--voice", voice, `--rate=${rateStr}`, "--pitch=+0Hz", "--text", clean, "--write-media", tmpFile];
             for (const pyBin of candidates) {
                 try {
                     await execFileAsync(pyBin, args, { timeout: 4500 });
                     const buf = await fs.readFile(tmpFile);
                     if (buf && buf.length > 0) {
                         workingPythonBin = pyBin;
-                        const payload = {
-                            audioBase64: buf.toString("base64"),
-                            audioMimeType: "audio/mpeg",
-                            ttsEngine: `edge-tts (${voice})`
-                        };
-                        if (ttsCache.size > 120) {
-                            const firstKey = ttsCache.keys().next().value;
-                            ttsCache.delete(firstKey);
-                        }
+                        const payload = { audioBase64: buf.toString("base64"), audioMimeType: "audio/mpeg", ttsEngine: `edge-tts (${voice})` };
+                        if (ttsCache.size > 120) { const firstKey = ttsCache.keys().next().value; ttsCache.delete(firstKey); }
                         ttsCache.set(cacheKey, payload);
                         return payload;
                     }
@@ -230,33 +188,16 @@ async function synthesizeGermanEdgeTts(text, speedRate = 1.12, voiceGender = "au
 // [05] SYNC SUMMARY, TRANSLATION & SCENE IMAGE GENERATOR
 // ============================================================================
 function formatSyncDigest({ episodeTitle = "", words = [], sentences = [] }) {
-    const wLines = Array.isArray(words) && words.length
-        ? words.map((w) => `- ${w.word || w} (${w.meaning || ""})`)
-        : ["- لا توجد كلمات"];
-    const sLines = Array.isArray(sentences) && sentences.length
-        ? sentences.map((s) => `- ${s.de || s} (${s.ar || ""})`)
-        : ["- لا توجد جمل"];
-
-    return [
-        `الدرس: ${episodeTitle}`,
-        "الكلمات:",
-        ...wLines,
-        "الجمل:",
-        ...sLines
-    ].join("\n");
+    const wLines = Array.isArray(words) && words.length ? words.map((w) => `- ${w.word || w} (${w.meaning || ""})`) : ["- لا توجد كلمات"];
+    const sLines = Array.isArray(sentences) && sentences.length ? sentences.map((s) => `- ${s.de || s} (${s.ar || ""})`) : ["- لا توجد جمل"];
+    return [`الدرس: ${episodeTitle}`, "الكلمات:", ...wLines, "الجمل:", ...sLines].join("\n");
 }
 
 function buildFallbackSceneSvg(episodeTitle = "", episodeContext = "", scenePrompt = "") {
     const title = String(episodeTitle || "مشهد الدرس").replace(/[<>&"]/g, "");
     const desc = String(episodeContext || scenePrompt || "").slice(0, 110).replace(/[<>&"]/g, "");
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="360" viewBox="0 0 900 360">
-      <defs>
-        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="#0f172a"/>
-          <stop offset="55%" stop-color="#1e293b"/>
-          <stop offset="100%" stop-color="#0369a1"/>
-        </linearGradient>
-      </defs>
+      <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0f172a"/><stop offset="55%" stop-color="#1e293b"/><stop offset="100%" stop-color="#0369a1"/></linearGradient></defs>
       <rect width="900" height="360" rx="20" fill="url(#bg)"/>
       <circle cx="740" cy="80" r="120" fill="#38bdf8" fill-opacity="0.14"/>
       <circle cx="150" cy="300" r="150" fill="#22c55e" fill-opacity="0.12"/>
@@ -266,39 +207,69 @@ function buildFallbackSceneSvg(episodeTitle = "", episodeContext = "", sceneProm
     return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
 }
 
+// ✅ Pollinations.ai (مع Headers) + Unsplash (بديل) + Fallback SVG
 async function generateSceneImageFromApi(scenePrompt, episodeTitle = "", episodeContext = "") {
     const promptText = [
-        "Clear realistic illustration for a German learning scene.",
-        scenePrompt || episodeContext || episodeTitle,
-        "No text or watermarks."
-    ]
-        .filter(Boolean)
-        .join(" - ");
+        "Realistic photo, high quality, German learning scene",
+        scenePrompt || episodeContext || episodeTitle || "German learning scene",
+        "no text, no watermark, no logo, natural lighting"
+    ].filter(Boolean).join(", ");
 
-    if (ai) {
+    // ✅ 1. Pollinations.ai (مع Headers + Retry)
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
         try {
-            if (typeof ai.models?.generateImages === "function") {
-                const imgResp = await Promise.race([
-                    ai.models.generateImages({
-                        model: IMAGE_MODEL,
-                        prompt: promptText,
-                        config: { numberOfImages: 1, outputMimeType: "image/png" }
-                    }),
-                    new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 15000))
-                ]);
-                const b64 = imgResp?.generatedImages?.[0]?.image?.imageBytes;
-                if (b64) {
-                    return { ok: true, imageDataUrl: `data:image/png;base64,${b64}` };
+            const pollinationsUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(promptText)}?width=900&height=400&nologo=true&seed=${Date.now() + attempt}`;
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 45000);
+            const resp = await fetch(pollinationsUrl, {
+                method: "GET",
+                signal: controller.signal,
+                headers: {
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+                    "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+                    "Accept-Language": "en-US,en;q=0.9",
+                    "Referer": "https://image.pollinations.ai/",
+                    "Origin": "https://image.pollinations.ai"
+                }
+            });
+            clearTimeout(timeoutId);
+            if (resp.ok) {
+                const arrayBuffer = await resp.arrayBuffer();
+                if (arrayBuffer && arrayBuffer.byteLength > 1000) {
+                    const base64 = Buffer.from(arrayBuffer).toString("base64");
+                    const mimeType = resp.headers.get("content-type") || "image/jpeg";
+                    return { ok: true, imageDataUrl: `data:${mimeType};base64,${base64}`, source: "pollinations" };
                 }
             }
         } catch (_) { }
     }
 
-    return {
-        ok: true,
-        imageDataUrl: buildFallbackSceneSvg(episodeTitle, episodeContext, scenePrompt),
-        fallback: true
-    };
+    // ✅ 2. Unsplash Source (بديل — صور حقيقية)
+    try {
+        const keywords = String(scenePrompt || episodeTitle || "germany airport").split(/\s+/).filter((w) => w.length > 3).slice(0, 3).join(",");
+        const unsplashUrl = `https://source.unsplash.com/900x400/?${encodeURIComponent(keywords)}`;
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 20000);
+        const resp = await fetch(unsplashUrl, {
+            method: "GET",
+            signal: controller.signal,
+            headers: {
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+            }
+        });
+        clearTimeout(timeoutId);
+        if (resp.ok) {
+            const arrayBuffer = await resp.arrayBuffer();
+            if (arrayBuffer && arrayBuffer.byteLength > 1000) {
+                const base64 = Buffer.from(arrayBuffer).toString("base64");
+                const mimeType = resp.headers.get("content-type") || "image/jpeg";
+                return { ok: true, imageDataUrl: `data:${mimeType};base64,${base64}`, source: "unsplash" };
+            }
+        }
+    } catch (_) { }
+
+    // ✅ 3. Fallback SVG
+    return { ok: true, imageDataUrl: buildFallbackSceneSvg(episodeTitle, episodeContext, scenePrompt), fallback: true };
 }
 
 // ============================================================================
@@ -325,11 +296,9 @@ app.post("/api/translate", async (req, res) => {
 
     if (ai) {
         try {
-            const prompt =
-                direction === "ar-to-de"
-                    ? `ترجم الجملة العربية التالية إلى ألمانية صحيحة ومباشرة (مستوى A1/A2)، وأعد الجملة الألمانية فقط بدون علامات اقتباس أو شرح:\n${text}`
-                    : `ترجم الجملة الألمانية التالية إلى عربية واضحة ومختصرة، وأعد الترجمة فقط بدون شرح:\n${text}`;
-
+            const prompt = direction === "ar-to-de"
+                ? `ترجم الجملة العربية التالية إلى ألمانية صحيحة ومباشرة (مستوى A1/A2)، وأعد الجملة الألمانية فقط بدون علامات اقتباس أو شرح:\n${text}`
+                : `ترجم الجملة الألمانية التالية إلى عربية واضحة ومختصرة، وأعد الترجمة فقط بدون شرح:\n${text}`;
             const response = await Promise.race([
                 ai.models.generateContent({ model: MODEL, contents: prompt }),
                 new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 10000))
@@ -350,65 +319,32 @@ app.post("/api/sync-summary", (req, res) => {
 app.post("/api/generate-scene-image", async (req, res) => {
     const { scenePrompt = "", episodeTitle = "", episodeContext = "" } = req.body || {};
     const result = await generateSceneImageFromApi(scenePrompt, episodeTitle, episodeContext);
-    return res.json({ ok: true, imageDataUrl: result.imageDataUrl, fallback: Boolean(result.fallback) });
+    return res.json({ ok: true, imageDataUrl: result.imageDataUrl, fallback: Boolean(result.fallback), source: result.source || "fallback" });
 });
 
 app.post("/api/coach", async (req, res) => {
-    const {
-        scenario = "airport",
-        episodeTitle = "",
-        episodeContext = "",
-        targetWords = [],
-        messages = [],
-        userMessage = ""
-    } = req.body || {};
-
+    const { scenario = "airport", episodeTitle = "", episodeContext = "", targetWords = [], messages = [], userMessage = "" } = req.body || {};
     const cleanMsg = String(userMessage || "").trim();
-    if (!cleanMsg) {
-        return res.status(400).json({ error: "اكتب أو انطق رسالة أولاً." });
-    }
+    if (!cleanMsg) return res.status(400).json({ error: "اكتب أو انطق رسالة أولاً." });
 
-    const prompt = buildGeminiPrompt({
-        scenario,
-        episodeTitle,
-        episodeContext,
-        targetWords,
-        messages,
-        userMessage: cleanMsg
-    });
-
+    const prompt = buildGeminiPrompt({ scenario, episodeTitle, episodeContext, targetWords, messages, userMessage: cleanMsg });
     let replyObj;
 
     if (ai) {
         try {
             const response = await Promise.race([
-                ai.models.generateContent({
-                    model: MODEL,
-                    contents: prompt,
-                    config: { responseMimeType: "application/json" }
-                }),
+                ai.models.generateContent({ model: MODEL, contents: prompt, config: { responseMimeType: "application/json" } }),
                 new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 14000))
             ]);
-
             const raw = String(response?.text || "").trim();
             const match = raw.match(/\{[\s\S]*\}/);
             const parsed = JSON.parse(match ? match[0] : raw);
 
-            const germanReply =
-                typeof parsed.germanReply === "string" && parsed.germanReply.trim()
-                    ? parsed.germanReply.trim()
-                    : "Kannst du das bitte noch einmal sagen?";
-
+            const germanReply = typeof parsed.germanReply === "string" && parsed.germanReply.trim() ? parsed.germanReply.trim() : "Kannst du das bitte noch einmal sagen?";
             replyObj = {
-                feedbackAr:
-                    typeof parsed.feedbackAr === "string" && parsed.feedbackAr.trim()
-                        ? parsed.feedbackAr.trim()
-                        : "عاش يا صاحبي، كمل كلامك! 🔥",
+                feedbackAr: typeof parsed.feedbackAr === "string" && parsed.feedbackAr.trim() ? parsed.feedbackAr.trim() : "عاش يا صاحبي، كمل كلامك! 🔥",
                 germanReply,
-                germanTranslation:
-                    typeof parsed.germanTranslation === "string" && parsed.germanTranslation.trim()
-                        ? parsed.germanTranslation.trim()
-                        : fallbackTranslate(germanReply, "de-to-ar"),
+                germanTranslation: typeof parsed.germanTranslation === "string" && parsed.germanTranslation.trim() ? parsed.germanTranslation.trim() : fallbackTranslate(germanReply, "de-to-ar"),
                 nextHint: typeof parsed.nextHint === "string" ? parsed.nextHint.trim() : ""
             };
         } catch (_err) {
@@ -419,50 +355,24 @@ app.post("/api/coach", async (req, res) => {
     }
 
     const audio = await synthesizeGermanEdgeTts(replyObj.germanReply, 1.12, "auto");
-    return res.json({
-        ...replyObj,
-        ...audio
-    });
+    return res.json({ ...replyObj, ...audio });
 });
-// ============================================================================
-// [08] SESSION GENERATION & TRANSLATION (NEW)
-// ============================================================================
 
+// ============================================================================
+// [07] SESSION GENERATION & TRANSLATION (NEW)
+// ============================================================================
 app.post("/api/generate-session", async (req, res) => {
-    const {
-        topic = "",
-        level = "A0",
-        wordCount = 20,
-        verbCount = 5,
-        sentenceCount = 3,
-        dialogueLines = 24
-    } = req.body || {};
-
+    const { topic = "", level = "A0", wordCount = 20, verbCount = 5, sentenceCount = 3, dialogueLines = 24 } = req.body || {};
     const cleanTopic = String(topic || "").trim();
-    if (!cleanTopic) {
-        return res.status(400).json({ error: "الموضوع مطلوب." });
-    }
+    if (!cleanTopic) return res.status(400).json({ error: "الموضوع مطلوب." });
 
-    const prompt = buildSessionGenerationPrompt({
-        topic: cleanTopic,
-        level,
-        wordCount,
-        verbCount,
-        sentenceCount,
-        dialogueLines
-    });
+    if (!ai) return res.status(500).json({ error: "Gemini API غير مهيأ." });
 
-    if (!ai) {
-        return res.status(500).json({ error: "Gemini API غير مهيأ." });
-    }
+    const prompt = buildSessionGenerationPrompt({ topic: cleanTopic, level, wordCount, verbCount, sentenceCount, dialogueLines });
 
     try {
         const response = await Promise.race([
-            ai.models.generateContent({
-                model: MODEL,
-                contents: prompt,
-                config: { responseMimeType: "application/json" }
-            }),
+            ai.models.generateContent({ model: MODEL, contents: prompt, config: { responseMimeType: "application/json" } }),
             new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 45000))
         ]);
 
@@ -471,64 +381,15 @@ app.post("/api/generate-session", async (req, res) => {
         const parsed = JSON.parse(match ? match[0] : raw);
 
         const safeScene = parsed.scene && typeof parsed.scene === "object"
-            ? {
-                title: String(parsed.scene.title || cleanTopic),
-                subtitle: String(parsed.scene.subtitle || ""),
-                description: String(parsed.scene.description || ""),
-                scenePrompt: String(parsed.scene.scenePrompt || "")
-            }
+            ? { title: String(parsed.scene.title || cleanTopic), subtitle: String(parsed.scene.subtitle || ""), description: String(parsed.scene.description || ""), scenePrompt: String(parsed.scene.scenePrompt || "") }
             : { title: cleanTopic, subtitle: "", description: "", scenePrompt: "" };
 
-        const safeDialogue = Array.isArray(parsed.dialogue)
-            ? parsed.dialogue.map((l) => ({
-                speaker: String(l.speaker || ""),
-                de: String(l.de || ""),
-                ar: String(l.ar || "")
-            }))
-            : [];
+        const safeDialogue = Array.isArray(parsed.dialogue) ? parsed.dialogue.map((l) => ({ speaker: String(l.speaker || ""), de: String(l.de || ""), ar: String(l.ar || "") })) : [];
+        const safeWords = Array.isArray(parsed.words) ? parsed.words.map((w) => ({ word: String(w.word || ""), article: String(w.article || "der"), meaning: String(w.meaning || ""), example: String(w.example || ""), exampleAr: String(w.exampleAr || "") })) : [];
+        const safeVerbs = Array.isArray(parsed.verbs) ? parsed.verbs.map((v) => ({ infinitive: String(v.infinitive || ""), type: ["regular", "irregular", "compound"].includes(v.type) ? v.type : "regular", meaning: String(v.meaning || ""), forms: v.forms && typeof v.forms === "object" ? v.forms : {}, example: String(v.example || ""), exampleAr: String(v.exampleAr || "") })) : [];
+        const safeSentences = Array.isArray(parsed.sentences) ? parsed.sentences.map((s) => ({ de: String(s.de || ""), ar: String(s.ar || "") })) : [];
 
-        const safeWords = Array.isArray(parsed.words)
-            ? parsed.words.map((w) => ({
-                word: String(w.word || ""),
-                article: String(w.article || "der"),
-                meaning: String(w.meaning || ""),
-                example: String(w.example || ""),
-                exampleAr: String(w.exampleAr || "")
-            }))
-            : [];
-
-        const safeVerbs = Array.isArray(parsed.verbs)
-            ? parsed.verbs.map((v) => ({
-                infinitive: String(v.infinitive || ""),
-                type: ["regular", "irregular", "compound"].includes(v.type) ? v.type : "regular",
-                meaning: String(v.meaning || ""),
-                forms: v.forms && typeof v.forms === "object" ? v.forms : {},
-                example: String(v.example || ""),
-                exampleAr: String(v.exampleAr || "")
-            }))
-            : [];
-
-        const safeSentences = Array.isArray(parsed.sentences)
-            ? parsed.sentences.map((s) => ({
-                de: String(s.de || ""),
-                ar: String(s.ar || "")
-            }))
-            : [];
-
-        return res.json({
-            ok: true,
-            session: {
-                id: `session-${Date.now()}`,
-                title: `جلسة: ${cleanTopic}`,
-                level,
-                topic: cleanTopic,
-                scene: safeScene,
-                dialogue: safeDialogue,
-                words: safeWords,
-                verbs: safeVerbs,
-                sentences: safeSentences
-            }
-        });
+        return res.json({ ok: true, session: { id: `session-${Date.now()}`, title: `جلسة: ${cleanTopic}`, level, topic: cleanTopic, scene: safeScene, dialogue: safeDialogue, words: safeWords, verbs: safeVerbs, sentences: safeSentences } });
     } catch (err) {
         return res.status(500).json({ error: `فشل التوليد: ${err.message || err}` });
     }
@@ -557,12 +418,8 @@ function buildSessionGenerationPrompt({ topic, level, wordCount, verbCount, sent
 app.post("/api/translate-session-item", async (req, res) => {
     const { de = "", type = "word" } = req.body || {};
     const clean = String(de || "").trim();
-    if (!clean) {
-        return res.status(400).json({ error: "النص مطلوب." });
-    }
-    if (!ai) {
-        return res.status(500).json({ error: "Gemini API غير مهيأ." });
-    }
+    if (!clean) return res.status(400).json({ error: "النص مطلوب." });
+    if (!ai) return res.status(500).json({ error: "Gemini API غير مهيأ." });
 
     const typeLabel = type === "word" ? "كلمة ألمانية" : type === "sentence" ? "جملة ألمانية" : type === "dialogue" ? "سطر حوار" : "نص ألماني";
     const prompt = `ترجم ${typeLabel} التالي إلى العربية المصرية المبسطة وأعد الترجمة فقط بدون شرح أو علامات اقتباس:\n${clean}`;
@@ -573,20 +430,17 @@ app.post("/api/translate-session-item", async (req, res) => {
             new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 12000))
         ]);
         const out = String(response?.text || "").trim();
-        if (out) {
-            return res.json({ ok: true, ar: out });
-        }
+        if (out) return res.json({ ok: true, ar: out });
     } catch (_) { }
 
     return res.json({ ok: true, ar: fallbackTranslate(clean, "de-to-ar") });
 });
+
 // ============================================================================
-// [07] SERVER STARTUP
+// [08] SERVER STARTUP
 // ============================================================================
 const server = app.listen(PORT, "0.0.0.0", () => {
-    console.log(
-        `✅ Server running at http://127.0.0.1:${PORT} | Gemini Key: ${ai ? "Configured" : "Missing"} | Model: ${MODEL}`
-    );
+    console.log(`✅ Server running at http://127.0.0.1:${PORT} | Gemini Key: ${ai ? "Configured" : "Missing"} | Model: ${MODEL}`);
 });
 
 server.on("error", (err) => {

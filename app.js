@@ -6788,16 +6788,33 @@ function buildFallbackSceneSvg(title, description) {
 }
 
 async function generateSceneImageSafe(scenePrompt, title, description) {
+    const promptText = [
+        "Realistic photo, high quality, German learning scene",
+        scenePrompt || description || title || "German learning scene",
+        "no text, no watermark, no logo, natural lighting"
+    ].filter(Boolean).join(", ");
+
+    // ✅ 1. Pollinations.ai مباشرة من المتصفح
     try {
-        const resp = await fetch(`${API_BASE}/api/generate-scene-image`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scenePrompt: scenePrompt || "", episodeTitle: title || "", episodeContext: description || "" }) });
+        const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(promptText)}?width=900&height=400&nologo=true&seed=${Date.now()}`;
+        const resp = await fetch(url, { method: "GET" });
         if (resp.ok) {
-            const data = await resp.json();
-            if (data?.imageDataUrl) return { dataUrl: data.imageDataUrl, source: "ai" };
+            const blob = await resp.blob();
+            if (blob && blob.size > 1000) {
+                return { dataUrl: URL.createObjectURL(blob), source: "pollinations-browser" };
+            }
         }
     } catch (_) { }
+
+    // ✅ 2. Pollinations (صيغة URL مباشرة — لو fetch فشل)
+    try {
+        const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(promptText)}?width=900&height=400&nologo=true&seed=${Date.now()}`;
+        return { dataUrl: url, source: "pollinations-url" };
+    } catch (_) { }
+
+    // ✅ 3. Fallback SVG
     return { dataUrl: buildFallbackSceneSvg(title, description), source: "svg" };
 }
-
 async function renderSessionScene() {
     const wrap = $("session-view-wrap");
     const s = currentSessionState;
@@ -7303,10 +7320,23 @@ function buildSessionTestQuestions() {
     });
 
     dialogue.slice(0, 3).forEach((line, idx) => {
-        const correct = line.de;
+        const correct = line.speaker;
         if (!correct) return;
-        const others = dialogue.filter((l) => l.de !== correct).map((l) => l.de).slice(0, 3);
-        questions.push({ id: `d-${idx}`, type: "dialogue", prompt: `ماذا قال "${line.speaker}"؟`, correct, options: [correct, ...others].sort(() => Math.random() - 0.5), srsType: "sentence", srsKey: line.de });
+        const otherSpeakers = Array.from(new Set(dialogue.map((l) => l.speaker).filter((s) => s && s !== correct)));
+        const fallbackSpeakers = ["موظف الجوازات", "أحمد", "موظف تاني", "شخصية تانية"];
+        fallbackSpeakers.forEach((s) => {
+            if (otherSpeakers.length < 3 && s !== correct && !otherSpeakers.includes(s)) otherSpeakers.push(s);
+        });
+        const options = [correct, ...otherSpeakers.slice(0, 3)].sort(() => Math.random() - 0.5);
+        questions.push({
+            id: `d-${idx}`,
+            type: "dialogue-speaker",
+            prompt: `من قال: "${line.de}"؟`,
+            correct,
+            options,
+            srsType: "sentence",
+            srsKey: line.de
+        });
     });
 
     words.slice(0, 2).forEach((w) => {
