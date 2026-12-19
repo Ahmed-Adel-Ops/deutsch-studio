@@ -6706,8 +6706,9 @@ window.addEventListener("load", () => {
     }, 600);
 });
 
+
 // ============================================================================
-// [16-PART2] SESSION 1 CONTENT + SESSION ENGINE + SESSION TEST
+// [16-PART2] SESSION 1 CONTENT + SESSION ENGINE + SESSION TEST (WORKFLOW)
 // ============================================================================
 
 const SESSION_1_CONTENT = {
@@ -6715,6 +6716,11 @@ const SESSION_1_CONTENT = {
     title: "جلسة 1: الوصول في المطار — التعريف بالنفس",
     level: "A0",
     storyContext: "أحمد وصل مطار برلين لأول مرة، ومعاه شنطته، وأول مواجهة مع موظف الجوازات.",
+    intro: {
+        title: "الوصول في المطار",
+        text: "أحمد وصل مطار برلين لأول مرة، ومعاه شنطته، وأول مواجهة مع موظف الجوازات.",
+        scenePrompt: "A friendly man named Ahmed with a suitcase at Berlin airport passport control."
+    },
     words: [
         { word: "Name", article: "der", meaning: "الاسم", example: "Mein Name ist Ahmed.", exampleAr: "اسمي أحمد." },
         { word: "Land", article: "das", meaning: "البلد", example: "Ich komme aus Ägypten.", exampleAr: "أنا من مصر." },
@@ -6764,7 +6770,7 @@ const SESSION_1_CONTENT = {
     ]
 };
 
-// === SESSION STATE (in-memory) ===
+// === SESSION STATE ===
 let currentSessionState = null;
 
 function getOrCreateCurrentSession() {
@@ -6772,14 +6778,12 @@ function getOrCreateCurrentSession() {
     if (data.sessionsToday >= data.maxSessionsPerDay) return null;
     if (currentSessionState) return currentSessionState;
 
-    const sessionNumber = data.sessionsToday + 1;
     currentSessionState = {
-        sessionNumber,
+        sessionNumber: data.sessionsToday + 1,
         content: SESSION_1_CONTENT,
-        completedWords: [],
-        completedVerbs: [],
-        completedSentences: [],
-        completedDialogue: false,
+        currentStep: "intro",
+        completedSteps: [],
+        skippedItems: [],
         startedAt: Date.now(),
         finishedAt: null
     };
@@ -6788,252 +6792,377 @@ function getOrCreateCurrentSession() {
 
 function getSessionProgress() {
     const s = currentSessionState;
-    if (!s) return { total: 0, done: 0, percent: 0 };
-    const total = s.content.words.length + s.content.verbs.length + s.content.sentences.length + 1;
-    const done = s.completedWords.length + s.completedVerbs.length + s.completedSentences.length + (s.completedDialogue ? 1 : 0);
-    return { total, done, percent: Math.round((done / total) * 100) };
+    if (!s) return { total: 8, done: 0, percent: 0 };
+    const steps = ["intro", "words", "verbs", "sentences", "dialogue", "exercises", "finish", "test"];
+    const done = s.completedSteps.length;
+    return { total: steps.length, done, percent: Math.round((done / steps.length) * 100) };
 }
 
+// === SESSION FLOW (WORKFLOW — NOT MENU) ===
 function renderSessionView() {
     const wrap = $("session-view-wrap");
     if (!wrap) return;
 
     const data = loadSessionData();
-    const locked = Boolean(data.pendingTest);
-    const sessionNumber = data.sessionsToday + 1;
-
     if (data.sessionsToday >= data.maxSessionsPerDay) {
-        wrap.innerHTML = `
-        <div style="padding:18px;border-radius:16px;background:rgba(15,23,42,0.9);border:1px solid rgba(251,191,36,0.4);text-align:center;">
-          <div style="font-size:36px;margin-bottom:8px;">✅</div>
-          <strong style="color:#fbbf24;font-size:16px;">خلصت جلسات النهاردة!</strong>
-          <p style="color:#94a3b8;font-size:13px;margin:8px 0 0;">الحد الأقصى ${data.maxSessionsPerDay} جلسات في اليوم. بكرة جلسة جديدة تانية.</p>
-        </div>`;
+        wrap.innerHTML = `<div style="padding:18px;border-radius:16px;background:rgba(15,23,42,0.9);border:1px solid rgba(251,191,36,0.4);text-align:center;"><div style="font-size:36px;margin-bottom:8px;">✅</div><strong style="color:#fbbf24;font-size:16px;">خلصت جلسات النهاردة!</strong><p style="color:#94a3b8;font-size:13px;margin:8px 0 0;">الحد الأقصى ${data.maxSessionsPerDay} جلسات في اليوم. بكرة جلسة جديدة تانية.</p></div>`;
         return;
     }
 
-    if (locked && data.pendingTest) {
-        wrap.innerHTML = `
-        <div style="padding:18px;border-radius:16px;background:rgba(15,23,42,0.9);border:1px solid rgba(248,113,113,0.5);text-align:center;">
-          <div style="font-size:36px;margin-bottom:8px;">🔒</div>
-          <strong style="color:#fca5a5;font-size:16px;">لازم تخلص اختبار الجلسة السابقة!</strong>
-          <p style="color:#94a3b8;font-size:13px;margin:8px 0 12px;">مش هينفع تبدأ جلسة جديدة إلا لما تجاوز اختبار اللي فاتت بنسبة 100%.</p>
-          <button type="button" id="session-resume-test-btn" style="padding:9px 18px;border-radius:10px;border:none;background:linear-gradient(135deg,#f87171,#fbbf24);color:#020617;font-weight:800;cursor:pointer;">▶️ ابدأ الاختبار الآن</button>
-        </div>`;
-        wrap.querySelector("#session-resume-test-btn")?.addEventListener("click", () => {
-            if (typeof startSessionTest === "function") startSessionTest(data.pendingTest);
-        });
+    if (data.pendingTest) {
+        wrap.innerHTML = `<div style="padding:18px;border-radius:16px;background:rgba(15,23,42,0.9);border:1px solid rgba(248,113,113,0.5);text-align:center;"><div style="font-size:36px;margin-bottom:8px;">🔒</div><strong style="color:#fca5a5;font-size:16px;">لازم تخلص اختبار الجلسة السابقة!</strong><p style="color:#94a3b8;font-size:13px;margin:8px 0 12px;">مش هينفع تبدأ جلسة جديدة إلا لما تجاوز اختبار اللي فاتت بنسبة 100%.</p><button type="button" id="session-resume-test-btn" style="padding:9px 18px;border-radius:10px;border:none;background:linear-gradient(135deg,#f87171,#fbbf24);color:#020617;font-weight:800;cursor:pointer;">▶️ ابدأ الاختبار الآن</button></div>`;
+        wrap.querySelector("#session-resume-test-btn")?.addEventListener("click", () => startSessionTest(data.pendingTest));
         return;
     }
 
     const session = getOrCreateCurrentSession();
     if (!session) return;
-    const progress = getSessionProgress();
+
+    // ابدأ تلقائياً من الخطوة الأولى
+    if (!session.currentStep) session.currentStep = "intro";
+    renderSessionStep(session.currentStep);
+}
+
+function renderSessionStep(step) {
+    const s = currentSessionState;
+    if (!s) return;
+    if (step === "intro") return renderSessionIntro();
+    if (step === "words") return renderSessionWords();
+    if (step === "verbs") return renderSessionVerbs();
+    if (step === "sentences") return renderSessionSentences();
+    if (step === "dialogue") return renderSessionDialogue();
+    if (step === "exercises") return renderSessionExercises();
+    if (step === "finish") return renderSessionFinish();
+}
+
+function renderSessionStepHeader(stepNum, stepTitle, stepSubtitle) {
+    const s = currentSessionState;
+    return `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+      <strong style="color:#38bdf8;font-size:15px;">🎯 جلسة #${s.sessionNumber} — ${stepNum} / 8: ${stepTitle}</strong>
+      <span style="font-size:12px;color:#94a3b8;">${stepSubtitle || ""}</span>
+    </div>
+    <div style="height:6px;border-radius:999px;background:rgba(30,41,59,0.9);overflow:hidden;margin-bottom:10px;">
+      <div style="height:100%;width:${(stepNum / 8) * 100}%;background:linear-gradient(90deg,#38bdf8,#34d399);transition:width 0.3s;"></div>
+    </div>`;
+}
+
+function renderSessionIntro() {
+    const wrap = $("session-view-wrap");
+    const s = currentSessionState;
+    const c = s.content;
 
     wrap.innerHTML = `
-    <div style="padding:16px;border-radius:16px;background:rgba(15,23,42,0.92);border:1px solid rgba(56,189,248,0.35);display:flex;flex-direction:column;gap:14px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-        <strong style="color:#38bdf8;font-size:16px;">🎯 جلسة اليوم #${sessionNumber}</strong>
-        <span style="font-size:12px;color:#94a3b8;">A0 • ${progress.done} / ${progress.total} عنصر</span>
-      </div>
-
-      <div style="height:8px;border-radius:999px;background:rgba(30,41,59,0.9);overflow:hidden;">
-        <div style="height:100%;width:${progress.percent}%;background:linear-gradient(90deg,#38bdf8,#34d399);transition:width 0.35s;"></div>
-      </div>
-
-      <div style="padding:12px;border-radius:12px;background:rgba(2,6,23,0.6);border:1px solid rgba(148,163,184,0.15);">
-        <div style="font-size:13px;color:#cbd5e1;margin-bottom:6px;">📖 المحتوى المطلوب:</div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <span style="padding:4px 10px;border-radius:8px;background:rgba(56,189,248,0.15);color:#7dd3fc;font-size:12px;">📚 20 كلمة</span>
-          <span style="padding:4px 10px;border-radius:8px;background:rgba(251,191,36,0.15);color:#fbbf24;font-size:12px;">⚡ 5 أفعال</span>
-          <span style="padding:4px 10px;border-radius:8px;background:rgba(52,211,153,0.15);color:#34d399;font-size:12px;">💬 3 جمل</span>
-          <span style="padding:4px 10px;border-radius:8px;background:rgba(167,139,250,0.15);color:#a78bfa;font-size:12px;">🎧 حوار</span>
+    <div style="padding:16px;border-radius:16px;background:rgba(15,23,42,0.92);border:1px solid rgba(56,189,248,0.35);">
+      ${renderSessionStepHeader(1, "مقدمة الدرس", "اقرأ القصة")}
+      <div style="padding:14px;border-radius:12px;background:rgba(2,6,23,0.6);border:1px solid rgba(148,163,184,0.15);">
+        <h3 style="margin:0 0 10px;color:#38bdf8;">${escapeHtml(c.intro.title)}</h3>
+        <p style="color:#cbd5e1;line-height:1.8;margin:0 0 10px;">${escapeHtml(c.intro.text)}</p>
+        <div style="padding:8px 12px;border-radius:10px;background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.3);font-size:12px;color:#bae6fd;">
+          <strong>🎨 وصف المشهد:</strong> <span dir="ltr">${escapeHtml(c.intro.scenePrompt)}</span>
         </div>
       </div>
-
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button type="button" id="session-start-words-btn" style="flex:1;min-width:160px;padding:10px 16px;border-radius:10px;border:none;background:linear-gradient(135deg,#38bdf8,#34d399);color:#020617;font-weight:800;cursor:pointer;font-size:14px;">📚 ابدأ الكلمات</button>
-        <button type="button" id="session-start-verbs-btn" style="flex:1;min-width:160px;padding:10px 16px;border-radius:10px;border:1px solid rgba(251,191,36,0.5);background:rgba(245,158,11,0.2);color:#fbbf24;font-weight:800;cursor:pointer;font-size:14px;">⚡ ابدأ الأفعال</button>
-        <button type="button" id="session-start-sentences-btn" style="flex:1;min-width:160px;padding:10px 16px;border-radius:10px;border:1px solid rgba(52,211,153,0.5);background:rgba(16,185,129,0.2);color:#34d399;font-weight:800;cursor:pointer;font-size:14px;">💬 ابدأ الجمل</button>
-        <button type="button" id="session-start-dialogue-btn" style="flex:1;min-width:160px;padding:10px 16px;border-radius:10px;border:1px solid rgba(167,139,250,0.5);background:rgba(167,139,250,0.2);color:#c4b5fd;font-weight:800;cursor:pointer;font-size:14px;">🎧 ابدأ الحوار</button>
-      </div>
-
-      <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:6px;">
-        <button type="button" id="session-finish-btn" ${progress.done < progress.total ? "disabled" : ""} style="padding:10px 20px;border-radius:10px;border:none;background:${progress.done >= progress.total ? "linear-gradient(135deg,#34d399,#38bdf8)" : "rgba(30,41,59,0.8)"};color:${progress.done >= progress.total ? "#020617" : "#94a3b8"};font-weight:800;cursor:${progress.done >= progress.total ? "pointer" : "not-allowed"};font-size:14px;">🏁 إنهاء الجلسة → الاختبار</button>
+      <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px;">
+        <button type="button" id="session-skip-btn" style="padding:10px 18px;border-radius:10px;border:1px solid rgba(148,163,184,0.3);background:rgba(30,41,59,0.85);color:#cbd5e1;font-weight:700;cursor:pointer;">⏭️ تخطي</button>
+        <button type="button" id="session-next-btn" style="padding:10px 20px;border-radius:10px;border:none;background:linear-gradient(135deg,#38bdf8,#34d399);color:#020617;font-weight:800;cursor:pointer;">التالي: الكلمات →</button>
       </div>
     </div>`;
 
-    wrap.querySelector("#session-start-words-btn")?.addEventListener("click", () => startSessionStep("words"));
-    wrap.querySelector("#session-start-verbs-btn")?.addEventListener("click", () => startSessionStep("verbs"));
-    wrap.querySelector("#session-start-sentences-btn")?.addEventListener("click", () => startSessionStep("sentences"));
-    wrap.querySelector("#session-start-dialogue-btn")?.addEventListener("click", () => startSessionStep("dialogue"));
-    wrap.querySelector("#session-finish-btn")?.addEventListener("click", () => {
-        if (getSessionProgress().done < getSessionProgress().total) return;
-        startSessionTest();
+    wrap.querySelector("#session-skip-btn")?.addEventListener("click", () => { markStepSkipped("intro"); advanceSessionStep(); });
+    wrap.querySelector("#session-next-btn")?.addEventListener("click", () => advanceSessionStep());
+}
+
+function renderSessionWords() {
+    const wrap = $("session-view-wrap");
+    const s = currentSessionState;
+    const items = s.content.words;
+
+    wrap.innerHTML = `
+    <div style="padding:16px;border-radius:16px;background:rgba(15,23,42,0.92);border:1px solid rgba(56,189,248,0.35);">
+      ${renderSessionStepHeader(2, "20 كلمة جديدة", "اضغط على كل كلمة لسماعها وحفظها")}
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        ${items.map((w, idx) => `
+          <div style="padding:10px 12px;border-radius:10px;background:rgba(2,6,23,0.6);border:1px solid rgba(148,163,184,0.15);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div>
+              <strong dir="ltr" style="color:#38bdf8;">${escapeHtml(w.article)} ${escapeHtml(w.word)}</strong>
+              <span style="color:#fbbf24;margin-inline-start:8px;">— ${escapeHtml(w.meaning)}</span>
+              <div style="font-size:12px;color:#94a3b8;margin-top:4px;">مثال: <span dir="ltr">${escapeHtml(w.example)}</span> — ${escapeHtml(w.exampleAr)}</div>
+            </div>
+            <button type="button" class="sess-word-save-btn" data-wid="${idx}" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(52,211,153,0.5);background:rgba(16,185,129,0.2);color:#a7f3d0;font-weight:700;cursor:pointer;font-size:12px;">✓ حفظ + SRS</button>
+          </div>`).join("")}
+      </div>
+      <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px;">
+        <button type="button" id="session-skip-btn" style="padding:10px 18px;border-radius:10px;border:1px solid rgba(148,163,184,0.3);background:rgba(30,41,59,0.85);color:#cbd5e1;font-weight:700;cursor:pointer;">⏭️ تخطي</button>
+        <button type="button" id="session-next-btn" style="padding:10px 20px;border-radius:10px;border:none;background:linear-gradient(135deg,#38bdf8,#34d399);color:#020617;font-weight:800;cursor:pointer;">التالي: الأفعال →</button>
+      </div>
+    </div>`;
+
+    wrap.querySelectorAll(".sess-word-save-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const idx = Number(btn.getAttribute("data-wid"));
+            const w = items[idx];
+            const cleanWord = `${w.article} ${w.word}`;
+            addToVault(cleanWord, w.article, w.meaning);
+            addToSrs("word", cleanWord, cleanWord);
+            awardXp(5);
+            updateStreak();
+            checkAndAwardBadges();
+            btn.textContent = "✓ تم الحفظ";
+            btn.disabled = true;
+        });
+    });
+    wrap.querySelector("#session-skip-btn")?.addEventListener("click", () => { markStepSkipped("words"); advanceSessionStep(); });
+    wrap.querySelector("#session-next-btn")?.addEventListener("click", () => advanceSessionStep());
+}
+
+function renderSessionVerbs() {
+    const wrap = $("session-view-wrap");
+    const s = currentSessionState;
+    const items = s.content.verbs;
+
+    wrap.innerHTML = `
+    <div style="padding:16px;border-radius:16px;background:rgba(15,23,42,0.92);border:1px solid rgba(251,191,36,0.35);">
+      ${renderSessionStepHeader(3, "5 أفعال جديدة", "تصريفات + أمثلة")}
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        ${items.map((v, idx) => `
+          <div style="padding:10px 12px;border-radius:10px;background:rgba(2,6,23,0.6);border:1px solid rgba(148,163,184,0.15);">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div>
+                <strong dir="ltr" style="color:#fbbf24;">${escapeHtml(v.infinitive)}</strong>
+                <span style="color:#cbd5e1;margin-inline-start:8px;">— ${escapeHtml(v.meaning)}</span>
+              </div>
+              <button type="button" class="sess-verb-save-btn" data-vid="${idx}" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(52,211,153,0.5);background:rgba(16,185,129,0.2);color:#a7f3d0;font-weight:700;cursor:pointer;font-size:12px;">✓ حفظ + SRS</button>
+            </div>
+            <div style="margin-top:6px;font-size:12px;color:#94a3b8;" dir="ltr">${Object.entries(v.forms).map(([p, f]) => `${p}: ${f}`).join(" | ")}</div>
+          </div>`).join("")}
+      </div>
+      <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px;">
+        <button type="button" id="session-skip-btn" style="padding:10px 18px;border-radius:10px;border:1px solid rgba(148,163,184,0.3);background:rgba(30,41,59,0.85);color:#cbd5e1;font-weight:700;cursor:pointer;">⏭️ تخطي</button>
+        <button type="button" id="session-next-btn" style="padding:10px 20px;border-radius:10px;border:none;background:linear-gradient(135deg,#fbbf24,#f59e0b);color:#020617;font-weight:800;cursor:pointer;">التالي: الجمل →</button>
+      </div>
+    </div>`;
+
+    wrap.querySelectorAll(".sess-verb-save-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const idx = Number(btn.getAttribute("data-vid"));
+            const v = items[idx];
+            const exists = state.verbs.find((x) => x.infinitive === v.infinitive);
+            if (!exists) {
+                state.verbs.push({ infinitive: v.infinitive, type: v.type, meaning: v.meaning, forms: v.forms });
+                saveState();
+            }
+            addToSrs("verb", v.infinitive, v.infinitive);
+            awardXp(10);
+            updateStreak();
+            checkAndAwardBadges();
+            btn.textContent = "✓ تم الحفظ";
+            btn.disabled = true;
+        });
+    });
+    wrap.querySelector("#session-skip-btn")?.addEventListener("click", () => { markStepSkipped("verbs"); advanceSessionStep(); });
+    wrap.querySelector("#session-next-btn")?.addEventListener("click", () => advanceSessionStep());
+}
+
+function renderSessionSentences() {
+    const wrap = $("session-view-wrap");
+    const s = currentSessionState;
+    const items = s.content.sentences;
+
+    wrap.innerHTML = `
+    <div style="padding:16px;border-radius:16px;background:rgba(15,23,42,0.92);border:1px solid rgba(52,211,153,0.35);">
+      ${renderSessionStepHeader(4, "3 جمل جاهزة", "للاستخدام الفوري")}
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        ${items.map((sent, idx) => `
+          <div style="padding:10px 12px;border-radius:10px;background:rgba(2,6,23,0.6);border:1px solid rgba(148,163,184,0.15);">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div>
+                <strong dir="ltr" style="color:#34d399;">${escapeHtml(sent.de)}</strong>
+                <div style="font-size:12px;color:#cbd5e1;margin-top:4px;">${escapeHtml(sent.ar)}</div>
+              </div>
+              <button type="button" class="sess-sent-save-btn" data-sid="${idx}" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(52,211,153,0.5);background:rgba(16,185,129,0.2);color:#a7f3d0;font-weight:700;cursor:pointer;font-size:12px;">✓ حفظ + SRS</button>
+            </div>
+          </div>`).join("")}
+      </div>
+      <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px;">
+        <button type="button" id="session-skip-btn" style="padding:10px 18px;border-radius:10px;border:1px solid rgba(148,163,184,0.3);background:rgba(30,41,59,0.85);color:#cbd5e1;font-weight:700;cursor:pointer;">⏭️ تخطي</button>
+        <button type="button" id="session-next-btn" style="padding:10px 20px;border-radius:10px;border:none;background:linear-gradient(135deg,#34d399,#38bdf8);color:#020617;font-weight:800;cursor:pointer;">التالي: الحوار →</button>
+      </div>
+    </div>`;
+
+    wrap.querySelectorAll(".sess-sent-save-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const idx = Number(btn.getAttribute("data-sid"));
+            const sent = items[idx];
+            state.sentences.unshift({ id: `s-${Date.now()}`, cat: "core", de: sent.de, ar: sent.ar, date: getSessionTodayKey() });
+            saveState();
+            addToSrs("sentence", sent.de, sent.de);
+            awardXp(15);
+            updateStreak();
+            checkAndAwardBadges();
+            btn.textContent = "✓ تم الحفظ";
+            btn.disabled = true;
+        });
+    });
+    wrap.querySelector("#session-skip-btn")?.addEventListener("click", () => { markStepSkipped("sentences"); advanceSessionStep(); });
+    wrap.querySelector("#session-next-btn")?.addEventListener("click", () => advanceSessionStep());
+}
+
+function renderSessionDialogue() {
+    const wrap = $("session-view-wrap");
+    const s = currentSessionState;
+    const items = s.content.dialogue;
+
+    wrap.innerHTML = `
+    <div style="padding:16px;border-radius:16px;background:rgba(15,23,42,0.92);border:1px solid rgba(167,139,250,0.35);">
+      ${renderSessionStepHeader(5, "الحوار الكامل", "قصة أحمد في المطار")}
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        ${items.map((line) => `
+          <div style="padding:8px 12px;border-radius:10px;background:rgba(2,6,23,0.6);border:1px solid rgba(148,163,184,0.15);">
+            <strong style="color:#c4b5fd;font-size:12px;">${escapeHtml(line.speaker)}</strong>
+            <div dir="ltr" style="color:#38bdf8;font-weight:700;">${escapeHtml(line.de)}</div>
+            <div style="font-size:12px;color:#cbd5e1;">${escapeHtml(line.ar)}</div>
+          </div>`).join("")}
+      </div>
+      <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px;">
+        <button type="button" id="session-skip-btn" style="padding:10px 18px;border-radius:10px;border:1px solid rgba(148,163,184,0.3);background:rgba(30,41,59,0.85);color:#cbd5e1;font-weight:700;cursor:pointer;">⏭️ تخطي</button>
+        <button type="button" id="session-next-btn" style="padding:10px 20px;border-radius:10px;border:none;background:linear-gradient(135deg,#a78bfa,#38bdf8);color:#020617;font-weight:800;cursor:pointer;">التالي: التمارين →</button>
+      </div>
+    </div>`;
+
+    wrap.querySelector("#session-skip-btn")?.addEventListener("click", () => { markStepSkipped("dialogue"); advanceSessionStep(); });
+    wrap.querySelector("#session-next-btn")?.addEventListener("click", () => advanceSessionStep());
+}
+
+function renderSessionExercises() {
+    const wrap = $("session-view-wrap");
+    const s = currentSessionState;
+    const exercises = s.exercises || buildSessionExercises();
+
+    wrap.innerHTML = `
+    <div style="padding:16px;border-radius:16px;background:rgba(15,23,42,0.92);border:1px solid rgba(52,211,153,0.35);">
+      ${renderSessionStepHeader(6, "5 تمارين تفاعلية", "اختبر نفسك قبل الاختبار")}
+      <div id="session-exercises-box"></div>
+      <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px;">
+        <button type="button" id="session-skip-btn" style="padding:10px 18px;border-radius:10px;border:1px solid rgba(148,163,184,0.3);background:rgba(30,41,59,0.85);color:#cbd5e1;font-weight:700;cursor:pointer;">⏭️ تخطي</button>
+        <button type="button" id="session-next-btn" style="padding:10px 20px;border-radius:10px;border:none;background:linear-gradient(135deg,#34d399,#38bdf8);color:#020617;font-weight:800;cursor:pointer;">التالي: إنهاء الجلسة →</button>
+      </div>
+    </div>`;
+
+    renderSessionExercisesList();
+
+    wrap.querySelector("#session-skip-btn")?.addEventListener("click", () => { markStepSkipped("exercises"); advanceSessionStep(); });
+    wrap.querySelector("#session-next-btn")?.addEventListener("click", () => advanceSessionStep());
+}
+
+function buildSessionExercises() {
+    const c = SESSION_1_CONTENT;
+    const exercises = [];
+    // 1. اختيار من متعدد (معنى كلمة)
+    const w1 = c.words[0];
+    exercises.push({
+        type: "mcq", question: `ما معنى "${w1.article} ${w1.word}"؟`,
+        correct: w1.meaning, options: [w1.meaning, "البيت", "المدينة", "الحقيبة"].sort(() => Math.random() - 0.5)
+    });
+    // 2. ملء الفراغ
+    exercises.push({
+        type: "fill", question: "أكمل: Ich komme aus ___.",
+        correct: "Ägypten", options: ["Deutschland", "Ägypten", "Berlin", "Kairo"].sort(() => Math.random() - 0.5)
+    });
+    // 3. ترتيب جملة
+    exercises.push({
+        type: "order", question: "رتب: [heiße / Ahmed / Ich / .]",
+        correct: "Ich heiße Ahmed.", options: ["Ich heiße Ahmed.", "Ahmed heiße Ich.", "Ich Ahmed heiße.", "Ahmed Ich heiße."]
+    });
+    // 4. تصريف فعل
+    exercises.push({
+        type: "conjugation", question: "ما تصريف sein مع du؟",
+        correct: "bist", options: ["bin", "bist", "ist", "sind"].sort(() => Math.random() - 0.5)
+    });
+    // 5. معنى فعل
+    const v1 = c.verbs[0];
+    exercises.push({
+        type: "mcq", question: `ما معنى "${v1.infinitive}"؟`,
+        correct: v1.meaning, options: [v1.meaning, "يأتي", "يسكن", "يكون"].sort(() => Math.random() - 0.5)
+    });
+    return exercises;
+}
+
+function renderSessionExercisesList() {
+    const box = $("session-exercises-box");
+    if (!box) return;
+    const s = currentSessionState;
+    const exercises = s.exercises || (s.exercises = buildSessionExercises());
+
+    box.innerHTML = exercises.map((ex, idx) => `
+      <div style="padding:12px;border-radius:10px;background:rgba(2,6,23,0.6);border:1px solid rgba(148,163,184,0.15);margin-bottom:8px;">
+        <div style="font-size:13px;color:#cbd5e1;margin-bottom:6px;">${idx + 1}. ${escapeHtml(ex.question)}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          ${ex.options.map((opt) => `<button type="button" class="sess-ex-opt-btn" data-ex="${idx}" data-val="${escapeHtml(opt)}" style="padding:6px 12px;border-radius:8px;border:1px solid rgba(148,163,184,0.3);background:rgba(30,41,59,0.85);color:#f8fafc;font-weight:600;cursor:pointer;font-size:12px;">${escapeHtml(opt)}</button>`).join("")}
+        </div>
+        <div class="sess-ex-fb" data-ex="${idx}" style="font-size:12px;color:#94a3b8;margin-top:6px;min-height:18px;"></div>
+      </div>`).join("");
+
+    box.querySelectorAll(".sess-ex-opt-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const exIdx = Number(btn.getAttribute("data-ex"));
+            const chosen = btn.getAttribute("data-val");
+            const ex = exercises[exIdx];
+            const fb = box.querySelector(`.sess-ex-fb[data-ex="${exIdx}"]`);
+            if (chosen === ex.correct) {
+                if (fb) { fb.style.color = "#34d399"; fb.textContent = "✓ صحيح!"; }
+                btn.style.background = "rgba(16,185,129,0.3)"; btn.style.borderColor = "#34d399";
+            } else {
+                if (fb) { fb.style.color = "#fca5a5"; fb.textContent = `✗ الصح: ${ex.correct}`; }
+                btn.style.background = "rgba(127,29,29,0.35)"; btn.style.borderColor = "#f87171";
+            }
+        });
     });
 }
 
-function startSessionStep(step) {
+function renderSessionFinish() {
     const wrap = $("session-view-wrap");
-    if (!wrap) return;
     const s = currentSessionState;
-    if (!s) return;
 
-    if (step === "words") {
-        const items = s.content.words;
-        wrap.innerHTML = `<div style="padding:16px;border-radius:16px;background:rgba(15,23,42,0.92);border:1px solid rgba(56,189,248,0.35);display:flex;flex-direction:column;gap:10px;">
-          <strong style="color:#38bdf8;font-size:15px;">📚 20 كلمة جديدة (اضغط على كل كلمة عشان تسمعها وتحفظها)</strong>
-          ${items.map((w, idx) => `
-            <div style="padding:10px 12px;border-radius:10px;background:rgba(2,6,23,0.6);border:1px solid rgba(148,163,184,0.15);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-              <div>
-                <strong dir="ltr" style="color:#38bdf8;">${escapeHtml(w.article)} ${escapeHtml(w.word)}</strong>
-                <span style="color:#fbbf24;margin-inline-start:8px;">— ${escapeHtml(w.meaning)}</span>
-                <div style="font-size:12px;color:#94a3b8;margin-top:4px;">مثال: <span dir="ltr">${escapeHtml(w.example)}</span> — ${escapeHtml(w.exampleAr)}</div>
-              </div>
-              <div style="display:flex;gap:6px;">
-                <button type="button" class="sess-word-save-btn" data-wid="${idx}" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(52,211,153,0.5);background:rgba(16,185,129,0.2);color:#a7f3d0;font-weight:700;cursor:pointer;font-size:12px;">✓ حفظ + SRS</button>
-              </div>
-            </div>`).join("")}
-          <button type="button" id="session-words-done-btn" style="padding:10px 20px;border-radius:10px;border:none;background:linear-gradient(135deg,#38bdf8,#34d399);color:#020617;font-weight:800;cursor:pointer;">✅ خلصت الكلمات</button>
-        </div>`;
+    wrap.innerHTML = `
+    <div style="padding:16px;border-radius:16px;background:rgba(15,23,42,0.92);border:1px solid rgba(52,211,153,0.35);">
+      ${renderSessionStepHeader(7, "إنهاء الجلسة", "جاهز للاختبار؟")}
+      <div style="padding:14px;border-radius:10px;background:rgba(2,6,23,0.6);border:1px solid rgba(148,163,184,0.15);text-align:center;">
+        <div style="font-size:36px;margin-bottom:8px;">🎓</div>
+        <p style="color:#cbd5e1;margin:0;">خلصت كل خطوات الجلسة! دلوقتي وقت اختبار الجلسة. لازم 100% عشان تنجح.</p>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px;">
+        <button type="button" id="session-start-test-btn" style="padding:10px 20px;border-radius:10px;border:none;background:linear-gradient(135deg,#38bdf8,#34d399);color:#020617;font-weight:800;cursor:pointer;">🎓 ابدأ اختبار الجلسة</button>
+      </div>
+    </div>`;
 
-        wrap.querySelectorAll(".sess-word-save-btn").forEach((btn) => {
-            btn.addEventListener("click", () => {
-                const idx = Number(btn.getAttribute("data-wid"));
-                const w = items[idx];
-                if (!w) return;
-                const cleanWord = `${w.article} ${w.word}`;
-                addToVault(cleanWord, w.article, w.meaning);
-                addToSrs("word", cleanWord, cleanWord);
-                awardXp(5);
-                updateStreak();
-                checkAndAwardBadges();
-                if (!s.completedWords.includes(cleanWord)) s.completedWords.push(cleanWord);
-                btn.textContent = "✓ تم الحفظ";
-                btn.disabled = true;
-                saveSessionData();
-            });
-        });
-
-        wrap.querySelector("#session-words-done-btn")?.addEventListener("click", () => {
-            renderSessionView();
-        });
-        return;
-    }
-
-    if (step === "verbs") {
-        const items = s.content.verbs;
-        wrap.innerHTML = `<div style="padding:16px;border-radius:16px;background:rgba(15,23,42,0.92);border:1px solid rgba(251,191,36,0.35);display:flex;flex-direction:column;gap:10px;">
-          <strong style="color:#fbbf24;font-size:15px;">⚡ 5 أفعال جديدة</strong>
-          ${items.map((v, idx) => `
-            <div style="padding:10px 12px;border-radius:10px;background:rgba(2,6,23,0.6);border:1px solid rgba(148,163,184,0.15);">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-                <div>
-                  <strong dir="ltr" style="color:#fbbf24;">${escapeHtml(v.infinitive)}</strong>
-                  <span style="color:#cbd5e1;margin-inline-start:8px;">— ${escapeHtml(v.meaning)}</span>
-                </div>
-                <button type="button" class="sess-verb-save-btn" data-vid="${idx}" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(52,211,153,0.5);background:rgba(16,185,129,0.2);color:#a7f3d0;font-weight:700;cursor:pointer;font-size:12px;">✓ حفظ + SRS</button>
-              </div>
-              <div style="margin-top:6px;font-size:12px;color:#94a3b8;">
-                <span dir="ltr">${Object.entries(v.forms).map(([p, f]) => `${p}: ${f}`).join(" | ")}</span>
-              </div>
-            </div>`).join("")}
-          <button type="button" id="session-verbs-done-btn" style="padding:10px 20px;border-radius:10px;border:none;background:linear-gradient(135deg,#fbbf24,#f59e0b);color:#020617;font-weight:800;cursor:pointer;">✅ خلصت الأفعال</button>
-        </div>`;
-
-        wrap.querySelectorAll(".sess-verb-save-btn").forEach((btn) => {
-            btn.addEventListener("click", () => {
-                const idx = Number(btn.getAttribute("data-vid"));
-                const v = items[idx];
-                if (!v) return;
-                const exists = state.verbs.find((x) => x.infinitive === v.infinitive);
-                if (!exists) {
-                    state.verbs.push({ infinitive: v.infinitive, type: v.type, meaning: v.meaning, forms: v.forms });
-                    saveState();
-                }
-                addToSrs("verb", v.infinitive, v.infinitive);
-                awardXp(10);
-                updateStreak();
-                checkAndAwardBadges();
-                if (!s.completedVerbs.includes(v.infinitive)) s.completedVerbs.push(v.infinitive);
-                btn.textContent = "✓ تم الحفظ";
-                btn.disabled = true;
-                saveSessionData();
-            });
-        });
-
-        wrap.querySelector("#session-verbs-done-btn")?.addEventListener("click", () => {
-            renderSessionView();
-        });
-        return;
-    }
-
-    if (step === "sentences") {
-        const items = s.content.sentences;
-        wrap.innerHTML = `<div style="padding:16px;border-radius:16px;background:rgba(15,23,42,0.92);border:1px solid rgba(52,211,153,0.35);display:flex;flex-direction:column;gap:10px;">
-          <strong style="color:#34d399;font-size:15px;">💬 3 جمل جديدة</strong>
-          ${items.map((sent, idx) => `
-            <div style="padding:10px 12px;border-radius:10px;background:rgba(2,6,23,0.6);border:1px solid rgba(148,163,184,0.15);">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-                <div>
-                  <strong dir="ltr" style="color:#34d399;">${escapeHtml(sent.de)}</strong>
-                  <div style="font-size:12px;color:#cbd5e1;margin-top:4px;">${escapeHtml(sent.ar)}</div>
-                </div>
-                <button type="button" class="sess-sent-save-btn" data-sid="${idx}" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(52,211,153,0.5);background:rgba(16,185,129,0.2);color:#a7f3d0;font-weight:700;cursor:pointer;font-size:12px;">✓ حفظ + SRS</button>
-              </div>
-            </div>`).join("")}
-          <button type="button" id="session-sentences-done-btn" style="padding:10px 20px;border-radius:10px;border:none;background:linear-gradient(135deg,#34d399,#38bdf8);color:#020617;font-weight:800;cursor:pointer;">✅ خلصت الجمل</button>
-        </div>`;
-
-        wrap.querySelectorAll(".sess-sent-save-btn").forEach((btn) => {
-            btn.addEventListener("click", () => {
-                const idx = Number(btn.getAttribute("data-sid"));
-                const sent = items[idx];
-                if (!sent) return;
-                state.sentences.unshift({ id: `s-${Date.now()}`, cat: "core", de: sent.de, ar: sent.ar, date: getSessionTodayKey() });
-                saveState();
-                addToSrs("sentence", sent.de, sent.de);
-                awardXp(15);
-                updateStreak();
-                checkAndAwardBadges();
-                if (!s.completedSentences.includes(sent.de)) s.completedSentences.push(sent.de);
-                btn.textContent = "✓ تم الحفظ";
-                btn.disabled = true;
-                saveSessionData();
-            });
-        });
-
-        wrap.querySelector("#session-sentences-done-btn")?.addEventListener("click", () => {
-            renderSessionView();
-        });
-        return;
-    }
-
-    if (step === "dialogue") {
-        const items = s.content.dialogue;
-        wrap.innerHTML = `<div style="padding:16px;border-radius:16px;background:rgba(15,23,42,0.92);border:1px solid rgba(167,139,250,0.35);display:flex;flex-direction:column;gap:10px;">
-          <strong style="color:#a78bfa;font-size:15px;">🎧 حوار: أحمد في المطار</strong>
-          ${items.map((line) => `
-            <div style="padding:8px 12px;border-radius:10px;background:rgba(2,6,23,0.6);border:1px solid rgba(148,163,184,0.15);">
-              <strong style="color:#c4b5fd;font-size:12px;">${escapeHtml(line.speaker)}</strong>
-              <div dir="ltr" style="color:#38bdf8;font-weight:700;">${escapeHtml(line.de)}</div>
-              <div style="font-size:12px;color:#cbd5e1;">${escapeHtml(line.ar)}</div>
-            </div>`).join("")}
-          <button type="button" id="session-dialogue-done-btn" style="padding:10px 20px;border-radius:10px;border:none;background:linear-gradient(135deg,#a78bfa,#38bdf8);color:#020617;font-weight:800;cursor:pointer;">✅ خلصت الحوار</button>
-        </div>`;
-
-        wrap.querySelector("#session-dialogue-done-btn")?.addEventListener("click", () => {
-            s.completedDialogue = true;
-            awardXp(20);
-            updateStreak();
-            saveSessionData();
-            renderSessionView();
-        });
-        return;
-    }
+    wrap.querySelector("#session-start-test-btn")?.addEventListener("click", () => startSessionTest());
 }
 
-// === SESSION TEST (100% current session + sequential previous sessions) ===
+function advanceSessionStep() {
+    const s = currentSessionState;
+    if (!s) return;
+    const order = ["intro", "words", "verbs", "sentences", "dialogue", "exercises", "finish"];
+    const idx = order.indexOf(s.currentStep);
+    if (idx === -1 || idx === order.length - 1) {
+        s.currentStep = "finish";
+        if (!s.completedSteps.includes("finish")) s.completedSteps.push("finish");
+    } else {
+        s.currentStep = order[idx + 1];
+        if (!s.completedSteps.includes(s.currentStep)) s.completedSteps.push(s.currentStep);
+    }
+    saveSessionData();
+    renderSessionStep(s.currentStep);
+}
+
+function markStepSkipped(step) {
+    const s = currentSessionState;
+    if (!s) return;
+    if (!s.skippedItems.includes(step)) s.skippedItems.push(step);
+    if (!s.completedSteps.includes(step)) s.completedSteps.push(step);
+    saveSessionData();
+}
+
+// === SESSION TEST ===
 function buildSessionTestQuestions() {
     const s = currentSessionState;
     if (!s) return [];
@@ -7043,69 +7172,66 @@ function buildSessionTestQuestions() {
     // 10 معاني الكلمات
     content.words.slice(0, 10).forEach((w) => {
         const correct = w.meaning;
-        const others = content.words
-            .filter((x) => x.word !== w.word && x.meaning !== correct)
-            .map((x) => x.meaning)
-            .slice(0, 3);
-        const options = [correct, ...others].sort(() => Math.random() - 0.5);
+        const others = content.words.filter((x) => x.word !== w.word && x.meaning !== correct).map((x) => x.meaning).slice(0, 3);
         questions.push({
-            id: `w-${w.word}`, type: "word-meaning", word: `${w.article} ${w.word}`,
-            prompt: `ما معنى "${w.article} ${w.word}"؟`, correct, options,
+            id: `w-${w.word}`, type: "word-meaning",
+            prompt: `ما معنى "${w.article} ${w.word}"؟`,
+            correct, options: [correct, ...others].sort(() => Math.random() - 0.5),
             srsType: "word", srsKey: `${w.article} ${w.word}`
         });
     });
 
-    // 5 تصريفات الأفعال
+    // 5 تصريفات
     content.verbs.forEach((v) => {
         const pronoun = PRONOUNS[Math.floor(Math.random() * PRONOUNS.length)];
         const correct = v.forms[pronoun];
         const others = PRONOUNS.map((p) => v.forms[p]).filter((f) => f !== correct).slice(0, 3);
-        const options = [correct, ...others].sort(() => Math.random() - 0.5);
         questions.push({
-            id: `v-${v.infinitive}`, type: "verb-conjugation", word: v.infinitive,
-            prompt: `ما تصريف الفعل "${v.infinitive}" مع الضمير "${pronoun}"؟`,
-            correct, options, srsType: "verb", srsKey: v.infinitive
+            id: `v-${v.infinitive}`, type: "verb-conjugation",
+            prompt: `ما تصريف "${v.infinitive}" مع "${pronoun}"؟`,
+            correct, options: [correct, ...others].sort(() => Math.random() - 0.5),
+            srsType: "verb", srsKey: v.infinitive
         });
     });
 
-    // 3 جمل (إكمال)
+    // 3 جمل
     content.sentences.forEach((sent, idx) => {
         const firstWord = sent.de.split(" ")[0];
         const rest = sent.de.replace(firstWord, "___");
-        const options = [firstWord, "Ich", "Du", "Er"].sort(() => Math.random() - 0.5);
         questions.push({
-            id: `s-${idx}`, type: "sentence-fill", word: sent.de,
-            prompt: `أكمل: ${rest}`, correct: firstWord, options,
+            id: `s-${idx}`, type: "sentence-fill",
+            prompt: `أكمل: ${rest}`,
+            correct: firstWord, options: [firstWord, "Ich", "Du", "Er"].sort(() => Math.random() - 0.5),
             srsType: "sentence", srsKey: sent.de
         });
     });
 
-    // 3 أسئلة حوار
-    const dialogueSample = content.dialogue.slice(0, 3);
-    dialogueSample.forEach((line, idx) => {
+    // 3 حوار
+    content.dialogue.slice(0, 3).forEach((line, idx) => {
         const correct = line.de;
         const others = content.dialogue.filter((l) => l.de !== correct).map((l) => l.de).slice(0, 3);
-        const options = [correct, ...others].sort(() => Math.random() - 0.5);
         questions.push({
-            id: `d-${idx}`, type: "dialogue", word: line.speaker,
-            prompt: `ماذا قال "${line.speaker}"؟`, correct, options,
+            id: `d-${idx}`, type: "dialogue",
+            prompt: `ماذا قال "${line.speaker}"؟`,
+            correct, options: [correct, ...others].sort(() => Math.random() - 0.5),
             srsType: "sentence", srsKey: line.de
         });
     });
 
-    // 2 استماع (نفس سؤال المعنى بس مع صوت)
+    // 2 استماع
     content.words.slice(0, 2).forEach((w) => {
         const correct = w.meaning;
         const others = content.words.filter((x) => x.meaning !== correct).map((x) => x.meaning).slice(0, 3);
-        const options = [correct, ...others].sort(() => Math.random() - 0.5);
         questions.push({
-            id: `listen-${w.word}`, type: "listening", word: `${w.article} ${w.word}`,
-            prompt: `🔊 استمع واختر المعنى`, correct, options,
-            srsType: "word", srsKey: `${w.article} ${w.word}`, speakText: `${w.article} ${w.word}`
+            id: `listen-${w.word}`, type: "listening",
+            prompt: `🔊 استمع واختر المعنى`,
+            correct, options: [correct, ...others].sort(() => Math.random() - 0.5),
+            srsType: "word", srsKey: `${w.article} ${w.word}`,
+            speakText: `${w.article} ${w.word}`
         });
     });
 
-    // previous sessions sequential review (5 from each previous session)
+    // previous sessions sequential
     const data = loadSessionData();
     const prevSessions = Array.isArray(data.sessionsHistory) ? data.sessionsHistory : [];
     prevSessions.forEach((prev, prevIdx) => {
@@ -7116,12 +7242,7 @@ function buildSessionTestQuestions() {
         if (batch.length) {
             data.previousSessionsQueue[prevIdx] = { cursor: cursor + batch.length, total: prevQuestions.length };
             batch.forEach((q, qIdx) => {
-                questions.push({
-                    ...q,
-                    id: `prev-${prevIdx}-${cursor + qIdx}`,
-                    isPrevSession: true,
-                    prevSessionIdx: prevIdx
-                });
+                questions.push({ ...q, id: `prev-${prevIdx}-${cursor + qIdx}`, isPrevSession: true, prevSessionIdx: prevIdx });
             });
         } else {
             data.previousSessionsQueue[prevIdx] = { cursor: 0, total: prevQuestions.length };
@@ -7141,15 +7262,7 @@ function startSessionTest(existingPending = null) {
         questions = buildSessionTestQuestions();
     }
     if (!questions.length) return;
-
-    activeSessionTest = {
-        questions,
-        idx: 0,
-        wrongIds: [],
-        unknownIds: [],
-        correctCount: 0,
-        total: questions.length
-    };
+    activeSessionTest = { questions, idx: 0, wrongIds: [], unknownIds: [], correctCount: 0, total: questions.length };
     renderSessionTestQuestion();
 }
 
@@ -7179,22 +7292,18 @@ function renderSessionTestQuestion() {
     wrap.innerHTML = `
     <div style="padding:16px;border-radius:16px;background:rgba(15,23,42,0.95);border:2px solid #f59e0b;display:flex;flex-direction:column;gap:12px;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-        <strong style="color:#fbbf24;font-size:15px;">🎓 اختبار الجلسة — سؤال ${t.idx + 1} من ${t.total}</strong>
+        <strong style="color:#fbbf24;font-size:15px;">🎓 اختبار الجلسة — ${t.idx + 1} / ${t.total}</strong>
         <span style="font-size:12px;color:#cbd5e1;">✅ ${t.correctCount}</span>
       </div>
-
       <div style="padding:14px;border-radius:10px;background:rgba(2,6,23,0.6);text-align:center;">
-        <strong dir="ltr" style="font-size:20px;color:#38bdf8;">${escapeHtml(q.prompt)}</strong>
+        <strong dir="ltr" style="font-size:18px;color:#38bdf8;">${escapeHtml(q.prompt)}</strong>
       </div>
-
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;">
         ${q.options.map((opt) => `<button type="button" class="sess-test-opt-btn" data-val="${escapeHtml(opt)}" style="padding:11px 14px;border-radius:10px;border:1px solid rgba(148,163,184,0.3);background:rgba(15,23,42,0.8);color:#f8fafc;font-weight:700;cursor:pointer;">${escapeHtml(opt)}</button>`).join("")}
       </div>
-
       <div style="display:flex;gap:8px;justify-content:center;">
         <button type="button" id="sess-test-unknown-btn" style="padding:9px 18px;border-radius:10px;border:1px solid rgba(251,191,36,0.5);background:rgba(245,158,11,0.15);color:#fbbf24;font-weight:700;cursor:pointer;">🤷 مش عارف</button>
       </div>
-
       <div id="sess-test-feedback" style="min-height:22px;font-size:13px;font-weight:700;text-align:center;"></div>
     </div>`;
 
@@ -7216,22 +7325,15 @@ function handleSessionTestAnswer(chosen, btnEl) {
         t.correctCount += 1;
         awardXp(5);
         if (q.srsType && q.srsKey) advanceSrsAfterAnswer(q.srsType, q.srsKey, true);
-        if (fb) {
-            fb.style.color = "#34d399";
-            fb.textContent = `✓ إجابة صحيحة!`;
-        }
+        if (fb) { fb.style.color = "#34d399"; fb.textContent = "✓ صح!"; }
         if (btnEl) { btnEl.style.background = "rgba(16,185,129,0.3)"; btnEl.style.borderColor = "#34d399"; }
-        setTimeout(() => { t.idx += 1; renderSessionTestQuestion(); }, 700);
+        setTimeout(() => { t.idx += 1; renderSessionTestQuestion(); }, 600);
     } else {
-        if (isUnknown) { t.unknownIds.push(q.id); }
-        else { t.wrongIds.push(q.id); }
+        if (isUnknown) t.unknownIds.push(q.id); else t.wrongIds.push(q.id);
         if (q.srsType && q.srsKey) advanceSrsAfterAnswer(q.srsType, q.srsKey, false);
-        if (fb) {
-            fb.style.color = "#fca5a5";
-            fb.textContent = `${isUnknown ? "🤷 مش عارف" : "✗ غلط"} — الصح: ${q.correct} — هيرجع تاني في آخر الاختبار.`;
-        }
+        if (fb) { fb.style.color = "#fca5a5"; fb.textContent = `${isUnknown ? "🤷" : "✗"} الصح: ${q.correct} — هيرجع تاني في آخر الاختبار`; }
         if (btnEl) { btnEl.style.background = "rgba(127,29,29,0.35)"; btnEl.style.borderColor = "#f87171"; }
-        setTimeout(() => { t.idx += 1; renderSessionTestQuestion(); }, 1400);
+        setTimeout(() => { t.idx += 1; renderSessionTestQuestion(); }, 1300);
     }
 }
 
@@ -7242,7 +7344,6 @@ function finishSessionTest() {
     const gdata = loadGamificationData();
 
     if (t && t.total > 0 && t.correctCount >= t.total) {
-        // نجاح
         data.sessionsToday += 1;
         data.pendingTest = null;
         data.sessionsHistory.push({
@@ -7259,13 +7360,14 @@ function finishSessionTest() {
         checkAndAwardBadges();
         awardXp(50);
         updateStreak();
+        currentSessionState = null;
 
         if (wrap) {
             wrap.innerHTML = `
             <div style="padding:20px;border-radius:16px;background:linear-gradient(135deg,rgba(15,23,42,0.98),rgba(2,6,23,0.98));border:2px solid #34d399;text-align:center;">
               <div style="font-size:48px;">🎉</div>
               <strong style="color:#34d399;font-size:18px;">مبروك! اجتزت اختبار الجلسة 100%</strong>
-              <p style="color:#cbd5e1;font-size:13px;margin:8px 0;">كسبت +50 XP + شارة! كمّل جلسة جديدة أو استنى بكرة.</p>
+              <p style="color:#cbd5e1;font-size:13px;margin:8px 0;">كسبت +50 XP + شارة!</p>
               <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px;">
                 <button type="button" id="session-next-btn" style="padding:10px 20px;border-radius:10px;border:none;background:linear-gradient(135deg,#38bdf8,#34d399);color:#020617;font-weight:800;cursor:pointer;">▶️ ابدأ جلسة جديدة</button>
                 <button type="button" id="session-back-home-btn" style="padding:10px 20px;border-radius:10px;border:1px solid rgba(148,163,184,0.3);background:rgba(30,41,59,0.85);color:#cbd5e1;font-weight:700;cursor:pointer;">🏠 الرئيسية</button>
@@ -7276,7 +7378,6 @@ function finishSessionTest() {
         }
         activeSessionTest = null;
     } else {
-        // فشل
         data.pendingTest = { questions: t.questions, failedAt: Date.now() };
         saveSessionData();
         if (wrap) {
@@ -7287,12 +7388,11 @@ function finishSessionTest() {
               <p style="color:#cbd5e1;font-size:13px;margin:8px 0;">كسبت ${t.correctCount} من ${t.total}. لازم تجيب 100% عشان تفتح جلسة جديدة.</p>
               <button type="button" id="session-retry-test-btn" style="padding:10px 20px;border-radius:10px;border:none;background:linear-gradient(135deg,#f87171,#fbbf24);color:#020617;font-weight:800;cursor:pointer;">🔄 أعد الاختبار</button>
             </div>`;
-            wrap.querySelector("#session-retry-test-btn")?.addEventListener("click", () => { startSessionTest(data.pendingTest); });
+            wrap.querySelector("#session-retry-test-btn")?.addEventListener("click", () => startSessionTest(data.pendingTest));
         }
         activeSessionTest = null;
     }
 }
-
 // ============================================================================
 // [16-PART3] ROADMAP VIEW + SRS REVIEW + PROFILE + LEVEL TEST
 // ============================================================================
