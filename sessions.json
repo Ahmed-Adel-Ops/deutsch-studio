@@ -1,0 +1,371 @@
+{
+    "sessions": [
+        {
+            "id": "session-1",
+            "title": "جلسة 1: الوصول في المطار — التعريف بالنفس",
+            "level": "A0",
+            "topic": "الوصول في المطار",
+            "scene": {
+                "title": "الوصول في المطار",
+                "subtitle": "الحوار 1 — مطار برلين",
+                "description": "أحمد وصل مطار برلين لأول مرة، ومعاه شنطته، وأول مواجهة مع موظف الجوازات.",
+                "scenePrompt": "A friendly Egyptian man named Ahmed with a suitcase at Berlin airport passport control, passport officer in background, bright airport hall."
+            },
+            "dialogue": [
+                {
+                    "speaker": "موظف الجوازات",
+                    "de": "Guten Tag! Willkommen in Deutschland.",
+                    "ar": "أهلاً! أهلاً بك في ألمانيا."
+                },
+                {
+                    "speaker": "أحمد",
+                    "de": "Danke schön!",
+                    "ar": "شكراً جزيلاً!"
+                },
+                {
+                    "speaker": "موظف الجوازات",
+                    "de": "Ihren Pass, bitte.",
+                    "ar": "جواز سفرك من فضلك."
+                },
+                {
+                    "speaker": "أحمد",
+                    "de": "Hier ist mein Pass.",
+                    "ar": "هذا جواز سفري."
+                },
+                {
+                    "speaker": "موظف الجوازات",
+                    "de": "Woher kommen Sie? Aus welchem Land?",
+                    "ar": "من أين أنت؟ من أي بلد؟"
+                },
+                {
+                    "speaker": "أحمد",
+                    "de": "Ich komme aus Ägypten.",
+                    "ar": "أنا من مصر."
+                },
+                {
+                    "speaker": "موظف الجوازات",
+                    "de": "Und wie heißen Sie? Was ist Ihr Name?",
+                    "ar": "وما اسمك؟ ما اسمك؟"
+                },
+                {
+                    "speaker": "أحمد",
+                    "de": "Ich heiße Ahmed.",
+                    "ar": "اسمي أحمد."
+                },
+                {
+                    "speaker": "موظف الجوازات",
+                    "de": "Wo wohnen Sie? In welcher Stadt?",
+                    "ar": "أين تسكن؟ في أي مدينة؟"
+                },
+                {
+                    "speaker": "أحمد",
+                    "de": "Ich wohne in Kairo.",
+                    "ar": "أسكن في القاهرة."
+                },
+                {
+                    "speaker": "موظف الجوازات",
+                    "de": "Wie alt sind Sie?",
+                    "ar": "كم عمرك؟"
+                },
+                {
+                    "speaker": "أحمد",
+                    "de": "Ich bin 30 Jahre alt.",
+                    "ar": "عمري 30 سنة."
+                },
+                {
+                    "speaker": "موظف الجوازات",
+                    "de": "Was ist Ihr Beruf?",
+                    "ar": "ما مهنتك؟"
+                },
+                {
+                    "speaker": "أحمد",
+                    "de": "Ich bin Betriebsleiter in einem Online-Shop.",
+                    "ar": "أنا مدير تشغيل في متجر إلكتروني."
+                },
+                {
+                    "speaker": "موظف الجوازات",
+                    "de": "Welche Sprache sprechen Sie?",
+                    "ar": "ما اللغة التي تتحدثها؟"
+                },
+                {
+                    "speaker": "أحمد",
+                    "de": "Ich spreche Arabisch und lerne Deutsch.",
+                    "ar": "أتحدث العربية وأتعلم الألمانية."
+                },
+                {
+                    "speaker": "موظف الجوازات",
+                    "de": "Wo ist Ihr Koffer?",
+                    "ar": "أين حقيبتك؟"
+                },
+                {
+                    "speaker": "أحمد",
+                    "de": "Hier ist mein Koffer.",
+                    "ar": "هذه حقيبتي."
+                },
+                {
+                    "speaker": "موظف الجوازات",
+                    "de": "Brauchen Sie Hilfe?",
+                    "ar": "هل تحتاج مساعدة؟"
+                },
+                {
+                    "speaker": "أحمد",
+                    "de": "Nein danke. Ich habe eine Frage.",
+                    "ar": "لا شكراً. لدي سؤال."
+                },
+                {
+                    "speaker": "موظف الجوازات",
+                    "de": "Bitte? Was ist Ihre Frage?",
+                    "ar": "تفضل؟ ما سؤالك؟"
+                },
+                {
+                    "speaker": "أحمد",
+                    "de": "Wo ist der Flughafen-Ausgang?",
+                    "ar": "أين مخرج المطار؟"
+                },
+                {
+                    "speaker": "موظف الجوازات",
+                    "de": "Dort! Kein Problem. Die Antwort ist einfach.",
+                    "ar": "هناك! لا مشكلة. الإجابة بسيطة."
+                },
+                {
+                    "speaker": "أحمد",
+                    "de": "Danke! Auf Wiedersehen!",
+                    "ar": "شكراً! إلى اللقاء!"
+                }
+            ],
+            "words": [
+                {
+                    "word": "Name",
+                    "article": "der",
+                    "meaning": "الاسم",
+                    "example": "Mein Name ist Ahmed.",
+                    "exampleAr": "اسمي أحمد."
+                },
+                {
+                    "word": "Land",
+                    "article": "das",
+                    "meaning": "البلد",
+                    "example": "Ich komme aus Ägypten.",
+                    "exampleAr": "أنا من مصر."
+                },
+                {
+                    "word": "Stadt",
+                    "article": "die",
+                    "meaning": "المدينة",
+                    "example": "Ich wohne in Kairo.",
+                    "exampleAr": "أسكن في القاهرة."
+                },
+                {
+                    "word": "Alter",
+                    "article": "das",
+                    "meaning": "العمر",
+                    "example": "Ich bin 30 Jahre alt.",
+                    "exampleAr": "عمري 30 سنة."
+                },
+                {
+                    "word": "Beruf",
+                    "article": "der",
+                    "meaning": "المهنة",
+                    "example": "Ich bin Betriebsleiter.",
+                    "exampleAr": "أنا مدير تشغيل."
+                },
+                {
+                    "word": "Jahr",
+                    "article": "das",
+                    "meaning": "سنة",
+                    "example": "Ich bin 30 Jahre alt.",
+                    "exampleAr": "عمري 30 سنة."
+                },
+                {
+                    "word": "Sprache",
+                    "article": "die",
+                    "meaning": "اللغة",
+                    "example": "Ich spreche Arabisch.",
+                    "exampleAr": "أتحدث العربية."
+                },
+                {
+                    "word": "Flughafen",
+                    "article": "der",
+                    "meaning": "المطار",
+                    "example": "Wo ist der Flughafen-Ausgang?",
+                    "exampleAr": "أين مخرج المطار؟"
+                },
+                {
+                    "word": "Pass",
+                    "article": "der",
+                    "meaning": "جواز السفر",
+                    "example": "Hier ist mein Pass.",
+                    "exampleAr": "هذا جواز سفري."
+                },
+                {
+                    "word": "Koffer",
+                    "article": "der",
+                    "meaning": "حقيبة السفر",
+                    "example": "Das ist mein Koffer.",
+                    "exampleAr": "هذه حقيبة سفري."
+                },
+                {
+                    "word": "Deutschland",
+                    "article": "das",
+                    "meaning": "ألمانيا",
+                    "example": "Ich bin in Deutschland.",
+                    "exampleAr": "أنا في ألمانيا."
+                },
+                {
+                    "word": "Ägypten",
+                    "article": "das",
+                    "meaning": "مصر",
+                    "example": "Ich komme aus Ägypten.",
+                    "exampleAr": "أنا من مصر."
+                },
+                {
+                    "word": "Kairo",
+                    "article": "das",
+                    "meaning": "القاهرة",
+                    "example": "Ich wohne in Kairo.",
+                    "exampleAr": "أسكن في القاهرة."
+                },
+                {
+                    "word": "Problem",
+                    "article": "das",
+                    "meaning": "مشكلة",
+                    "example": "Kein Problem!",
+                    "exampleAr": "لا مشكلة!"
+                },
+                {
+                    "word": "Hilfe",
+                    "article": "die",
+                    "meaning": "مساعدة",
+                    "example": "Ich brauche Hilfe.",
+                    "exampleAr": "أحتاج مساعدة."
+                },
+                {
+                    "word": "Frage",
+                    "article": "die",
+                    "meaning": "سؤال",
+                    "example": "Ich habe eine Frage.",
+                    "exampleAr": "لدي سؤال."
+                },
+                {
+                    "word": "Antwort",
+                    "article": "die",
+                    "meaning": "إجابة",
+                    "example": "Die Antwort ist einfach.",
+                    "exampleAr": "الإجابة بسيطة."
+                },
+                {
+                    "word": "Online-Shop",
+                    "article": "der",
+                    "meaning": "متجر إلكتروني",
+                    "example": "Ich bin Betriebsleiter in einem Online-Shop.",
+                    "exampleAr": "أنا مدير تشغيل في متجر إلكتروني."
+                },
+                {
+                    "word": "Arabisch",
+                    "article": "das",
+                    "meaning": "العربية",
+                    "example": "Ich spreche Arabisch.",
+                    "exampleAr": "أتحدث العربية."
+                },
+                {
+                    "word": "Deutsch",
+                    "article": "das",
+                    "meaning": "الألمانية",
+                    "example": "Ich lerne Deutsch.",
+                    "exampleAr": "أتعلم الألمانية."
+                }
+            ],
+            "verbs": [
+                {
+                    "infinitive": "heißen",
+                    "type": "irregular",
+                    "meaning": "يُدعى",
+                    "forms": {
+                        "ich": "heiße",
+                        "du": "heißt",
+                        "er/sie/es": "heißt",
+                        "wir": "heißen",
+                        "ihr": "heißt",
+                        "sie/Sie": "heißen"
+                    },
+                    "example": "Ich heiße Ahmed.",
+                    "exampleAr": "اسمي أحمد."
+                },
+                {
+                    "infinitive": "kommen",
+                    "type": "irregular",
+                    "meaning": "يأتي / من",
+                    "forms": {
+                        "ich": "komme",
+                        "du": "kommst",
+                        "er/sie/es": "kommt",
+                        "wir": "kommen",
+                        "ihr": "kommt",
+                        "sie/Sie": "kommen"
+                    },
+                    "example": "Ich komme aus Ägypten.",
+                    "exampleAr": "أنا من مصر."
+                },
+                {
+                    "infinitive": "wohnen",
+                    "type": "regular",
+                    "meaning": "يسكن",
+                    "forms": {
+                        "ich": "wohne",
+                        "du": "wohnst",
+                        "er/sie/es": "wohnt",
+                        "wir": "wohnen",
+                        "ihr": "wohnt",
+                        "sie/Sie": "wohnen"
+                    },
+                    "example": "Ich wohne in Kairo.",
+                    "exampleAr": "أسكن في القاهرة."
+                },
+                {
+                    "infinitive": "sein",
+                    "type": "irregular",
+                    "meaning": "يكون",
+                    "forms": {
+                        "ich": "bin",
+                        "du": "bist",
+                        "er/sie/es": "ist",
+                        "wir": "sind",
+                        "ihr": "seid",
+                        "sie/Sie": "sind"
+                    },
+                    "example": "Ich bin 30 Jahre alt.",
+                    "exampleAr": "عمري 30 سنة."
+                },
+                {
+                    "infinitive": "sprechen",
+                    "type": "irregular",
+                    "meaning": "يتحدث",
+                    "forms": {
+                        "ich": "spreche",
+                        "du": "sprichst",
+                        "er/sie/es": "spricht",
+                        "wir": "sprechen",
+                        "ihr": "sprecht",
+                        "sie/Sie": "sprechen"
+                    },
+                    "example": "Ich spreche Arabisch.",
+                    "exampleAr": "أتحدث العربية."
+                }
+            ],
+            "sentences": [
+                {
+                    "de": "Ich heiße Ahmed und komme aus Ägypten.",
+                    "ar": "اسمي أحمد وأنا من مصر."
+                },
+                {
+                    "de": "Ich bin 30 Jahre alt und wohne in Kairo.",
+                    "ar": "عمري 30 سنة وأسكن في القاهرة."
+                },
+                {
+                    "de": "Ich spreche Arabisch und lerne Deutsch.",
+                    "ar": "أتحدث العربية وأتعلم الألمانية."
+                }
+            ]
+        }
+    ]
+}

@@ -424,7 +424,162 @@ app.post("/api/coach", async (req, res) => {
         ...audio
     });
 });
+// ============================================================================
+// [08] SESSION GENERATION & TRANSLATION (NEW)
+// ============================================================================
 
+app.post("/api/generate-session", async (req, res) => {
+    const {
+        topic = "",
+        level = "A0",
+        wordCount = 20,
+        verbCount = 5,
+        sentenceCount = 3,
+        dialogueLines = 24
+    } = req.body || {};
+
+    const cleanTopic = String(topic || "").trim();
+    if (!cleanTopic) {
+        return res.status(400).json({ error: "الموضوع مطلوب." });
+    }
+
+    const prompt = buildSessionGenerationPrompt({
+        topic: cleanTopic,
+        level,
+        wordCount,
+        verbCount,
+        sentenceCount,
+        dialogueLines
+    });
+
+    if (!ai) {
+        return res.status(500).json({ error: "Gemini API غير مهيأ." });
+    }
+
+    try {
+        const response = await Promise.race([
+            ai.models.generateContent({
+                model: MODEL,
+                contents: prompt,
+                config: { responseMimeType: "application/json" }
+            }),
+            new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 45000))
+        ]);
+
+        const raw = String(response?.text || "").trim();
+        const match = raw.match(/\{[\s\S]*\}/);
+        const parsed = JSON.parse(match ? match[0] : raw);
+
+        const safeScene = parsed.scene && typeof parsed.scene === "object"
+            ? {
+                title: String(parsed.scene.title || cleanTopic),
+                subtitle: String(parsed.scene.subtitle || ""),
+                description: String(parsed.scene.description || ""),
+                scenePrompt: String(parsed.scene.scenePrompt || "")
+            }
+            : { title: cleanTopic, subtitle: "", description: "", scenePrompt: "" };
+
+        const safeDialogue = Array.isArray(parsed.dialogue)
+            ? parsed.dialogue.map((l) => ({
+                speaker: String(l.speaker || ""),
+                de: String(l.de || ""),
+                ar: String(l.ar || "")
+            }))
+            : [];
+
+        const safeWords = Array.isArray(parsed.words)
+            ? parsed.words.map((w) => ({
+                word: String(w.word || ""),
+                article: String(w.article || "der"),
+                meaning: String(w.meaning || ""),
+                example: String(w.example || ""),
+                exampleAr: String(w.exampleAr || "")
+            }))
+            : [];
+
+        const safeVerbs = Array.isArray(parsed.verbs)
+            ? parsed.verbs.map((v) => ({
+                infinitive: String(v.infinitive || ""),
+                type: ["regular", "irregular", "compound"].includes(v.type) ? v.type : "regular",
+                meaning: String(v.meaning || ""),
+                forms: v.forms && typeof v.forms === "object" ? v.forms : {},
+                example: String(v.example || ""),
+                exampleAr: String(v.exampleAr || "")
+            }))
+            : [];
+
+        const safeSentences = Array.isArray(parsed.sentences)
+            ? parsed.sentences.map((s) => ({
+                de: String(s.de || ""),
+                ar: String(s.ar || "")
+            }))
+            : [];
+
+        return res.json({
+            ok: true,
+            session: {
+                id: `session-${Date.now()}`,
+                title: `جلسة: ${cleanTopic}`,
+                level,
+                topic: cleanTopic,
+                scene: safeScene,
+                dialogue: safeDialogue,
+                words: safeWords,
+                verbs: safeVerbs,
+                sentences: safeSentences
+            }
+        });
+    } catch (err) {
+        return res.status(500).json({ error: `فشل التوليد: ${err.message || err}` });
+    }
+});
+
+function buildSessionGenerationPrompt({ topic, level, wordCount, verbCount, sentenceCount, dialogueLines }) {
+    return [
+        "أنت مصمم محتوى تعليمي لغة ألمانية للمستوى " + level + ".",
+        "المطلوب توليد جلسة كاملة عن الموضوع: \"" + topic + "\".",
+        "القواعد الصارمة:",
+        "- الحوار (dialogue) لازم يكون بين شخصيات طبيعية (مثلاً أحمد + شخصية ألمانية) — قصير، طبيعي، مش فلسفي.",
+        "- كل الكلمات المطلوبة (words) لازم تكون موجودة داخل الحوار (على الأقل 80% منها).",
+        "- كل الأفعال المطلوبة (verbs) لازم تكون موجودة داخل الحوار.",
+        "- كل الجمل (sentences) لازم تكون من الحوار (مقتبسة أو مبنية عليه).",
+        "- اللهجة: ألماني فصيح بسيط (A0/A1).",
+        "- الترجمة العربية: واضحة ومصرية مبسطة.",
+        "- " + wordCount + " كلمة (مع الأداة der/die/das + المعنى + مثال).",
+        "- " + verbCount + " فعل (مع التصريفات كاملة في forms + المعنى + مثال).",
+        "- " + sentenceCount + " جملة (مع الترجمة).",
+        "- " + dialogueLines + " سطر حوار.",
+        "أعد JSON فقط بهذا الشكل:",
+        '{"scene":{"title":"","subtitle":"","description":"","scenePrompt":""},"dialogue":[{"speaker":"","de":"","ar":""}],"words":[{"word":"","article":"der","meaning":"","example":"","exampleAr":""}],"verbs":[{"infinitive":"","type":"regular","meaning":"","forms":{"ich":"","du":"","er/sie/es":"","wir":"","ihr":"","sie/Sie":""},"example":"","exampleAr":""}],"sentences":[{"de":"","ar":""}]}'
+    ].join("\n");
+}
+
+app.post("/api/translate-session-item", async (req, res) => {
+    const { de = "", type = "word" } = req.body || {};
+    const clean = String(de || "").trim();
+    if (!clean) {
+        return res.status(400).json({ error: "النص مطلوب." });
+    }
+    if (!ai) {
+        return res.status(500).json({ error: "Gemini API غير مهيأ." });
+    }
+
+    const typeLabel = type === "word" ? "كلمة ألمانية" : type === "sentence" ? "جملة ألمانية" : type === "dialogue" ? "سطر حوار" : "نص ألماني";
+    const prompt = `ترجم ${typeLabel} التالي إلى العربية المصرية المبسطة وأعد الترجمة فقط بدون شرح أو علامات اقتباس:\n${clean}`;
+
+    try {
+        const response = await Promise.race([
+            ai.models.generateContent({ model: MODEL, contents: prompt }),
+            new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 12000))
+        ]);
+        const out = String(response?.text || "").trim();
+        if (out) {
+            return res.json({ ok: true, ar: out });
+        }
+    } catch (_) { }
+
+    return res.json({ ok: true, ar: fallbackTranslate(clean, "de-to-ar") });
+});
 // ============================================================================
 // [07] SERVER STARTUP
 // ============================================================================
