@@ -7970,3 +7970,285 @@ function exportSessionBuilderDraft() {
     const st = $("sb-status");
     if (st) { st.textContent = "📤 تم تصدير JSON — أضفه في sessions.json"; st.style.color = "#fde68a"; }
 }
+// ============================================================================
+// SESSION QUIZ UPGRADE: PERSISTENCE, SHUFFLE, TTS & TYPING + CHAR BAR
+// ============================================================================
+const SESSION_QUIZ_STORAGE_KEY = "deutsch_studio_session_quiz_v1";
+const DE_EXTRA_CHARS = ["ä", "ö", "ü", "ß", "Ä", "Ö", "Ü"];
+
+function shuffleArray(list = []) {
+    const arr = [...list];
+    for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+}
+
+function normalizeGermanAnswer(str = "") {
+    return String(str || "")
+        .trim()
+        .toLowerCase()
+        .replace(/\s+/g, " ");
+}
+
+function buildShuffledSessionQuiz(rawQuestions = [], sessionId = "default") {
+    const prevMemory = loadSessionQuizMemory();
+    const recentIds = new Set(prevMemory.lastQuestionIdsBySession?.[sessionId] || []);
+
+    // تفضيل الأسئلة التي لم تظهر في المحاولة السابقة ثم خلط الباقي
+    const fresh = shuffleArray(rawQuestions.filter((q) => !recentIds.has(q.id)));
+    const repeat = shuffleArray(rawQuestions.filter((q) => recentIds.has(q.id)));
+    const ordered = [...fresh, ...repeat].map((q) => ({
+        ...q,
+        options: Array.isArray(q.options) ? shuffleArray(q.options) : q.options
+    }));
+
+    return ordered;
+}
+
+function loadSessionQuizMemory() {
+    try {
+        return JSON.parse(localStorage.getItem(SESSION_QUIZ_STORAGE_KEY) || "{}");
+    } catch (_) {
+        return {};
+    }
+}
+
+function saveSessionQuizState(sessionId, payload) {
+    const mem = loadSessionQuizMemory();
+    mem.activeBySession = mem.activeBySession || {};
+    mem.activeBySession[sessionId] = {
+        ...payload,
+        updatedAt: Date.now()
+    };
+    try {
+        localStorage.setItem(SESSION_QUIZ_STORAGE_KEY, JSON.stringify(mem));
+    } catch (_) { }
+}
+
+function clearActiveSessionQuizState(sessionId, questionIds = []) {
+    const mem = loadSessionQuizMemory();
+    mem.lastQuestionIdsBySession = mem.lastQuestionIdsBySession || {};
+    mem.lastQuestionIdsBySession[sessionId] = questionIds.slice(-12);
+    if (mem.activeBySession) {
+        delete mem.activeBySession[sessionId];
+    }
+    try {
+        localStorage.setItem(SESSION_QUIZ_STORAGE_KEY, JSON.stringify(mem));
+    } catch (_) { }
+}
+
+function speakGermanQuizWord(text) {
+    const clean = String(text || "").trim();
+    if (!clean) return;
+    if (typeof stopAllAudio === "function") stopAllAudio();
+    if (typeof playBrowserGermanFallback === "function") {
+        playBrowserGermanFallback(clean, state.readerSpeed || 1.0, state.readerVoiceGender || "auto");
+        return;
+    }
+    if ("speechSynthesis" in window) {
+        const utter = new SpeechSynthesisUtterance(clean);
+        utter.lang = "de-DE";
+        utter.rate = state.readerSpeed || 1.0;
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(utter);
+    }
+}
+
+function insertCharAtCursor(inputEl, char) {
+    if (!inputEl) return;
+    const start = inputEl.selectionStart ?? inputEl.value.length;
+    const end = inputEl.selectionEnd ?? inputEl.value.length;
+    const before = inputEl.value.slice(0, start);
+    const after = inputEl.value.slice(end);
+    inputEl.value = before + char + after;
+    const nextPos = start + char.length;
+    inputEl.focus();
+    inputEl.setSelectionRange(nextPos, nextPos);
+    inputEl.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+function renderGermanCharBar(targetInputId, statusElId) {
+    const bar = document.createElement("div");
+    bar.className = "de-char-bar";
+    bar.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0;";
+
+    const label = document.createElement("span");
+    label.textContent = "حروف ألمانية:";
+    label.style.cssText = "font-size:12px;opacity:0.85;margin-inline-end:4px;";
+    bar.appendChild(label);
+
+    DE_EXTRA_CHARS.forEach((ch) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = ch;
+        btn.title = `إدراج ${ch}`;
+        btn.style.cssText = "padding:4px 10px;border-radius:8px;font-weight:700;cursor:pointer;";
+        btn.addEventListener("click", () => {
+            const input = document.getElementById(targetInputId);
+            insertCharAtCursor(input, ch);
+            if (navigator.clipboard?.writeText) {
+                navigator.clipboard.writeText(ch).catch(() => { });
+            }
+            const status = document.getElementById(statusElId);
+            if (status) status.textContent = `تم إدراج "${ch}" (ونُسخ للحافظة)`;
+        });
+        bar.appendChild(btn);
+    });
+
+    return bar;
+}
+
+function createSessionQuizController({ containerId, sessionId, rawQuestions, onFinish }) {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+
+    const mem = loadSessionQuizMemory();
+    const saved = mem.activeBySession?.[sessionId];
+
+    let quizState = saved && Array.isArray(saved.questions) && saved.questions.length
+        ? saved
+        : {
+            questions: buildShuffledSessionQuiz(rawQuestions, sessionId),
+            index: 0,
+            correctCount: 0,
+            answeredIds: [],
+            results: {}
+        };
+
+    function persist() {
+        saveSessionQuizState(sessionId, quizState);
+    }
+
+    function render() {
+        const { questions, index, correctCount } = quizState;
+        if (!questions.length) {
+            container.innerHTML = "<p>لا توجد أسئلة متاحة لهذه الجلسة.</p>";
+            return;
+        }
+
+        if (index >= questions.length) {
+            clearActiveSessionQuizState(sessionId, questions.map((q) => q.id));
+            container.innerHTML = `
+                <div class="quiz-done-box">
+                    <h3>أحسنت! أنهيت اختبار الجلسة</h3>
+                    <p>النتيجة: ${correctCount} / ${questions.length}</p>
+                    <button type="button" id="restart-shuffled-quiz-btn">بدء جلسة جديدة بأسئلة مختلفة</button>
+                </div>
+            `;
+            document.getElementById("restart-shuffled-quiz-btn")?.addEventListener("click", () => {
+                quizState = {
+                    questions: buildShuffledSessionQuiz(rawQuestions, sessionId),
+                    index: 0,
+                    correctCount: 0,
+                    answeredIds: [],
+                    results: {}
+                };
+                persist();
+                render();
+            });
+            if (typeof onFinish === "function") onFinish(quizState);
+            return;
+        }
+
+        const q = questions[index];
+        const isTyping = q.type === "typing";
+        const spokenText = q.germanText || q.word || "";
+
+        container.innerHTML = `
+            <div class="quiz-card">
+                <div class="quiz-meta" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                    <span>اختبار الجلسة — ${index + 1} / ${questions.length}</span>
+                    <span>${correctCount} ✅</span>
+                </div>
+
+                <div class="quiz-prompt-row" style="display:flex;align-items:center;gap:10px;margin:12px 0;">
+                    <h3 style="margin:0;">${escapeHtml(q.prompt)}</h3>
+                    ${spokenText ? `<button type="button" id="quiz-speak-btn" title="نطق الكلمة">🔊 انطق</button>` : ""}
+                </div>
+
+                <div id="quiz-body"></div>
+                <div id="quiz-feedback" style="margin-top:10px;font-weight:700;"></div>
+                <div id="quiz-char-status" style="font-size:12px;opacity:0.8;margin-top:4px;"></div>
+            </div>
+        `;
+
+        document.getElementById("quiz-speak-btn")?.addEventListener("click", () => {
+            speakGermanQuizWord(spokenText);
+        });
+
+        const body = document.getElementById("quiz-body");
+        const feedback = document.getElementById("quiz-feedback");
+
+        const advance = (isCorrect, userAnswer) => {
+            if (!quizState.results[q.id]) {
+                quizState.results[q.id] = { correct: isCorrect, userAnswer };
+                if (isCorrect) quizState.correctCount += 1;
+            }
+            feedback.textContent = isCorrect
+                ? "✅ إجابة صحيحة!"
+                : `❌ الإجابة الصحيحة: ${q.answer}`;
+
+            const nextBtn = document.createElement("button");
+            nextBtn.type = "button";
+            nextBtn.textContent = index + 1 < questions.length ? "السؤال التالي ←" : "إنهاء الاختبار";
+            nextBtn.style.marginTop = "12px";
+            nextBtn.addEventListener("click", () => {
+                quizState.index += 1;
+                persist();
+                render();
+            });
+            body.appendChild(nextBtn);
+            persist();
+        };
+
+        if (isTyping) {
+            const input = document.createElement("input");
+            input.type = "text";
+            input.id = "quiz-typing-input";
+            input.dir = "ltr";
+            input.placeholder = "اكتب الكلمة أو الجملة بالألمانية...";
+
+            const submitBtn = document.createElement("button");
+            submitBtn.type = "button";
+            submitBtn.textContent = "تحقق";
+            submitBtn.style.marginTop = "8px";
+
+            body.appendChild(input);
+            body.appendChild(renderGermanCharBar("quiz-typing-input", "quiz-char-status"));
+            body.appendChild(submitBtn);
+
+            const checkTyping = () => {
+                const ok = normalizeGermanAnswer(input.value) === normalizeGermanAnswer(q.answer);
+                input.disabled = true;
+                submitBtn.disabled = true;
+                advance(ok, input.value);
+            };
+
+            submitBtn.addEventListener("click", checkTyping);
+            input.addEventListener("keydown", (e) => {
+                if (e.key === "Enter") checkTyping();
+            });
+        } else {
+            const grid = document.createElement("div");
+            grid.style.cssText = "display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;";
+            (q.options || []).forEach((opt) => {
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.textContent = opt;
+                btn.addEventListener("click", () => {
+                    grid.querySelectorAll("button").forEach((b) => (b.disabled = true));
+                    const ok = normalizeGermanAnswer(opt) === normalizeGermanAnswer(q.answer);
+                    advance(ok, opt);
+                });
+                grid.appendChild(btn);
+            });
+            body.appendChild(grid);
+        }
+
+        persist();
+    }
+
+    render();
+}
