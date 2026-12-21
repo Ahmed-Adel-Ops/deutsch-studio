@@ -7660,85 +7660,79 @@ function normalizeWrittenAnswer(str) {
     let s = String(str || "")
         .trim()
         .toLowerCase()
-        // ✅ همزات
         .replace(/[أإآ]/g, "ا")
-        // ✅ تاء مربوطة → هـ
         .replace(/ة/g, "ه")
-        // ✅ ألف مقصورة → ي
         .replace(/ى/g, "ي")
-        // ✅ إزالة التشكيل
         .replace(/[\u064B-\u065F]/g, "")
-        // ✅ إزالة الترقيم
         .replace(/[.,!?;:()"'«»„“]/g, "")
-        // ✅ مسافات
         .replace(/\s+/g, " ")
         .trim();
 
-    // ✅ إزالة "ال" من أول الكلمة (أداة التعريف العربية)
     const words = s.split(" ").map((w) => {
         if (w.startsWith("ال") && w.length > 3) return w.slice(2);
         return w;
     });
     s = words.join(" ").trim();
 
-    // ✅ إزالة أدوات التعريف الألمانية (der / die / das) من أول الجملة
     s = s.replace(/^(der|die|das)\s+/i, "");
 
     return s;
 }
-function finishSessionTest() {
-    const wrap = $("session-view-wrap");
-    const data = loadSessionData();
-    const t = activeSessionTest;
-    const gdata = loadGamificationData();
 
-    if (t && t.total > 0 && t.correctCount >= t.total) {
-        data.sessionsToday += 1;
-        data.pendingTest = null;
-        data.sessionsHistory.push({ id: `session-${Date.now()}`, title: (currentSessionState?.content?.title) || "جلسة", level: (currentSessionState?.content?.level) || "A0", passedAt: Date.now(), testQuestions: t.questions });
-        saveSessionData();
-        gdata.totalQuizzes += 1;
-        if (t.correctCount > gdata.bestStreak) gdata.bestStreak = t.correctCount;
-        saveGamificationData();
-        checkAndAwardBadges();
-        awardXp(50);
-        updateStreak();
-        currentSessionState = null;
-        clearActiveSessionTest();
-        clearCurrentSessionState();
-
-        if (wrap) {
-            wrap.innerHTML = `
-            <div style="padding:20px;border-radius:16px;background:linear-gradient(135deg,rgba(15,23,42,0.98),rgba(2,6,23,0.98));border:2px solid #34d399;text-align:center;">
-              <div style="font-size:48px;">🎉</div>
-              <strong style="color:#34d399;font-size:18px;">مبروك! اجتزت اختبار الجلسة 100%</strong>
-              <p style="color:#cbd5e1;font-size:13px;margin:8px 0;">كسبت +50 XP + شارة!</p>
-              <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px;">
-                <button type="button" id="session-next-btn" style="padding:10px 20px;border-radius:10px;border:none;background:linear-gradient(135deg,#38bdf8,#34d399);color:#020617;font-weight:800;cursor:pointer;">▶️ ابدأ جلسة جديدة</button>
-                <button type="button" id="session-back-home-btn" style="padding:10px 20px;border-radius:10px;border:1px solid rgba(148,163,184,0.3);background:rgba(30,41,59,0.85);color:#cbd5e1;font-weight:700;cursor:pointer;">🏠 الرئيسية</button>
-              </div>
-            </div>`;
-            wrap.querySelector("#session-next-btn")?.addEventListener("click", () => { currentSessionState = null; renderSessionView(); });
-            wrap.querySelector("#session-back-home-btn")?.addEventListener("click", () => { if (typeof showView === "function") showView("view-home"); });
+function levenshteinDistance(a, b) {
+    const s = String(a || ""), t = String(b || "");
+    const m = s.length, n = t.length;
+    if (!m) return n;
+    if (!n) return m;
+    const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+    for (let i = 0; i <= m; i += 1) dp[i][0] = i;
+    for (let j = 0; j <= n; j += 1) dp[0][j] = j;
+    for (let i = 1; i <= m; i += 1) {
+        for (let j = 1; j <= n; j += 1) {
+            const cost = s[i - 1] === t[j - 1] ? 0 : 1;
+            dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
         }
-        activeSessionTest = null;
-    } else {
-        data.pendingTest = { questions: t.questions, failedAt: Date.now() };
-        saveSessionData();
-        if (wrap) {
-            wrap.innerHTML = `
-            <div style="padding:20px;border-radius:16px;background:rgba(15,23,42,0.98);border:2px solid #f87171;text-align:center;">
-              <div style="font-size:48px;">😢</div>
-              <strong style="color:#fca5a5;font-size:18px;">للأسف، الاختبار محتاج 100%</strong>
-              <p style="color:#cbd5e1;font-size:13px;margin:8px 0;">كسبت ${t.correctCount} من ${t.total}. لازم تجيب 100% عشان تفتح جلسة جديدة.</p>
-              <button type="button" id="session-retry-test-btn" style="padding:10px 20px;border-radius:10px;border:none;background:linear-gradient(135deg,#f87171,#fbbf24);color:#020617;font-weight:800;cursor:pointer;">🔄 أعد الاختبار</button>
-            </div>`;
-            wrap.querySelector("#session-retry-test-btn")?.addEventListener("click", () => startSessionTest(data.pendingTest));
-        }
-        activeSessionTest = null;
     }
+    return dp[m][n];
 }
 
+function checkWrittenAnswer(userAnswer, correctAnswer) {
+    const u = normalizeWrittenAnswer(userAnswer);
+    const c = normalizeWrittenAnswer(correctAnswer);
+    if (!u) return false;
+    if (u === c) return true;
+    if (c.length >= 3 && levenshteinDistance(u, c) <= 1) return true;
+    return false;
+}
+
+function handleSessionTestWrittenAnswer(userAnswer) {
+    const t = activeSessionTest;
+    if (!t) return;
+    const q = t.questions[t.idx];
+    const fb = $("sess-test-feedback");
+    const isCorrect = checkWrittenAnswer(userAnswer, q.correct);
+
+    if (isCorrect) {
+        t.correctCount += 1;
+        awardXp(5);
+        if (q.srsType && q.srsKey) advanceSrsAfterAnswer(q.srsType, q.srsKey, true);
+        if (fb) { fb.style.color = "#34d399"; fb.textContent = "✓ صح!"; }
+        const submitBtn = $("sess-test-submit-written-btn");
+        if (submitBtn) { submitBtn.disabled = true; submitBtn.style.opacity = "0.5"; }
+        const input = $("sess-test-write-input");
+        if (input) { input.disabled = true; input.style.borderColor = "#34d399"; input.style.background = "rgba(16,185,129,0.1)"; }
+        saveActiveSessionTest();
+        setTimeout(() => { t.idx += 1; renderSessionTestQuestion(); }, 1000);
+    } else {
+        t.wrongIds.push(q.id);
+        if (q.srsType && q.srsKey) advanceSrsAfterAnswer(q.srsType, q.srsKey, false);
+        if (fb) { fb.style.color = "#fca5a5"; fb.textContent = `✗ الصح: ${q.correct} — هيرجع تاني في آخر الاختبار`; }
+        const input = $("sess-test-write-input");
+        if (input) { input.style.borderColor = "#f87171"; input.style.background = "rgba(127,29,29,0.1)"; }
+        saveActiveSessionTest();
+        setTimeout(() => { t.idx += 1; renderSessionTestQuestion(); }, 2000);
+    }
+}
 // === ROADMAP VIEW ===
 function renderRoadmapView() {
     const wrap = $("roadmap-view-wrap");
