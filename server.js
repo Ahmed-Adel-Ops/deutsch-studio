@@ -416,24 +416,50 @@ function buildSessionGenerationPrompt({ topic, level, wordCount, verbCount, sent
 }
 
 app.post("/api/translate-session-item", async (req, res) => {
-    const { de = "", type = "word" } = req.body || {};
-    const clean = String(de || "").trim();
-    if (!clean) return res.status(400).json({ error: "النص مطلوب." });
+    const { de = "", ar = "", type = "dialogue", direction: rawDir = "" } = req.body || {};
+    const cleanDe = String(de || "").trim();
+    const cleanAr = String(ar || "").trim();
+
+    const direction =
+        rawDir === "ar-to-de" || (!cleanDe && cleanAr)
+            ? "ar-to-de"
+            : "de-to-ar";
+
+    const sourceText = direction === "ar-to-de" ? cleanAr : cleanDe;
+    if (!sourceText) return res.status(400).json({ error: "النص مطلوب." });
     if (!ai) return res.status(500).json({ error: "Gemini API غير مهيأ." });
 
-    const typeLabel = type === "word" ? "كلمة ألمانية" : type === "sentence" ? "جملة ألمانية" : type === "dialogue" ? "سطر حوار" : "نص ألماني";
-    const prompt = `ترجم ${typeLabel} التالي إلى العربية المصرية المبسطة وأعد الترجمة فقط بدون شرح أو علامات اقتباس:\n${clean}`;
+    const typeLabel =
+        type === "word"
+            ? "كلمة"
+            : type === "sentence"
+                ? "جملة"
+                : type === "dialogue"
+                    ? "سطر حوار"
+                    : "نص";
+
+    const prompt =
+        direction === "ar-to-de"
+            ? `ترجم ${typeLabel} العربي التالي إلى ألمانية صحيحة وبسيطة (مستوى A0/A1)، وأعد الجملة الألمانية فقط بدون شرح أو علامات اقتباس:\n${sourceText}`
+            : `ترجم ${typeLabel} الألماني التالي إلى العربية المصرية المبسطة، وأعد الترجمة فقط بدون شرح أو علامات اقتباس:\n${sourceText}`;
 
     try {
         const response = await Promise.race([
             ai.models.generateContent({ model: MODEL, contents: prompt }),
-            new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 12000))
+            new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 25000))
         ]);
         const out = String(response?.text || "").trim();
-        if (out) return res.json({ ok: true, ar: out });
+        if (out) {
+            return direction === "ar-to-de"
+                ? res.json({ ok: true, de: out, translation: out })
+                : res.json({ ok: true, ar: out, translation: out });
+        }
     } catch (_) { }
 
-    return res.json({ ok: true, ar: fallbackTranslate(clean, "de-to-ar") });
+    const fallback = fallbackTranslate(sourceText, direction);
+    return direction === "ar-to-de"
+        ? res.json({ ok: true, de: fallback, translation: fallback, fallback: true })
+        : res.json({ ok: true, ar: fallback, translation: fallback, fallback: true });
 });
 
 // ============================================================================
