@@ -6303,10 +6303,10 @@ window.addEventListener("load", () => {
     }, 500);
 });
 
-// ============================================================================
-// [16] SESSION ENGINE + SRS + ROADMAP + GAMIFICATION + EPISODE IMAGES
-// ============================================================================
 
+// ============================================================================
+// [16-PART1] SESSION ENGINE + SRS + ROADMAP + GAMIFICATION (CONFIG + STORAGE)
+// ============================================================================
 const SESSION_STORAGE_KEY = "deutsch_studio_session_v1";
 const SRS_STORAGE_KEY = "deutsch_studio_srs_v1";
 const ROADMAP_STORAGE_KEY = "deutsch_studio_roadmap_v1";
@@ -6462,25 +6462,11 @@ function saveCustomSessions(list) {
     try { localStorage.setItem("deutsch_studio_custom_sessions_v1", JSON.stringify(customSessionsCache)); } catch (_) { }
 }
 
-// ✅ دمج الجلسات (رسمية + مخصصة) مرتبة
+// ✅ دمج الجلسات (رسمية + مخصصة)
 async function loadAllSessions() {
     const official = await loadSessionsData();
     const custom = loadCustomSessions();
     return [...official, ...custom];
-}
-
-// ✅ الجلسة حسب الفهرس (من القائمة المدموجة)
-function getSessionByIndex(idx) {
-    // ملاحظة: القائمة المدموجة تُحضّر قبل الاستدعاء
-    return null;
-}
-
-// ✅ دالة جديدة للترتيب
-async function getCurrentSessionByIndex(sessionIdx) {
-    const list = await loadAllSessions();
-    if (!list.length) return null;
-    const idx = Math.max(0, Math.min(list.length - 1, sessionIdx));
-    return list[idx];
 }
 
 function getCurrentCefrLevel() {
@@ -6501,7 +6487,6 @@ function getLevelProgress() {
     return { level, progress, allComplete, current };
 }
 
-// ✅ حساب الأعداد التلقائية (مع requirements)
 function getAutoSessionCounts() {
     const { level, current } = getLevelProgress();
     const wordsRemaining = Math.max(0, level.requirements.words - (current.words || 0));
@@ -6696,11 +6681,76 @@ function renderEpisodeImageBox(episode, dataUrl) {
     box.innerHTML = `<img src="${dataUrl}" alt="Scene" style="width:100%;height:auto;display:block;border-radius:10px;" />`;
 }
 
-// === SESSION STATE + FLOW ===
+// ============================================================================
+// [16-PART2] SESSION ENGINE — FLOW + DIALOGUE + WORDS + VERBS + SENTENCES + TEST
+// ============================================================================
+
+// ✅ حفظ/تحميل تقدم الجلسة (عشان لو خرج ورجع — يكمّل من نفس المكان)
+function saveCurrentSessionState() {
+    try {
+        if (currentSessionState) {
+            localStorage.setItem("deutsch_studio_session_state_v1", JSON.stringify(currentSessionState));
+        } else {
+            localStorage.removeItem("deutsch_studio_session_state_v1");
+        }
+    } catch (_) { }
+}
+
+function loadCurrentSessionState() {
+    try {
+        const raw = localStorage.getItem("deutsch_studio_session_state_v1");
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.content && Array.isArray(parsed.completedSteps)) {
+            return parsed;
+        }
+    } catch (_) { }
+    return null;
+}
+
+function clearCurrentSessionState() {
+    try { localStorage.removeItem("deutsch_studio_session_state_v1"); } catch (_) { }
+}
+
+// ✅ حفظ/تحميل تقدم الاختبار (لو خرج ورجع — يكمّل من نفس السؤال)
+function saveActiveSessionTest() {
+    try {
+        if (activeSessionTest) {
+            localStorage.setItem("deutsch_studio_active_test_v1", JSON.stringify(activeSessionTest));
+        } else {
+            localStorage.removeItem("deutsch_studio_active_test_v1");
+        }
+    } catch (_) { }
+}
+
+function loadActiveSessionTest() {
+    try {
+        const raw = localStorage.getItem("deutsch_studio_active_test_v1");
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.questions) && parsed.questions.length) {
+            return parsed;
+        }
+    } catch (_) { }
+    return null;
+}
+
+function clearActiveSessionTest() {
+    try { localStorage.removeItem("deutsch_studio_active_test_v1"); } catch (_) { }
+}
+
+// ✅ إنشاء/استرجاع الجلسة الحالية
 async function getOrCreateCurrentSession() {
     const data = loadSessionData();
     if (data.sessionsToday >= data.maxSessionsPerDay) return null;
     if (currentSessionState) return currentSessionState;
+
+    // ✅ استرجاع من localStorage (لو المستخدم خرج ورجع)
+    const saved = loadCurrentSessionState();
+    if (saved) {
+        currentSessionState = saved;
+        return currentSessionState;
+    }
 
     const sessionsList = await loadAllSessions();
     if (!sessionsList.length) return null;
@@ -6719,10 +6769,11 @@ async function getOrCreateCurrentSession() {
         startedAt: Date.now(),
         finishedAt: null
     };
+    saveCurrentSessionState();
     return currentSessionState;
 }
 
-async function renderSessionView() {
+function renderSessionView() {
     const wrap = $("session-view-wrap");
     if (!wrap) return;
 
@@ -6740,14 +6791,14 @@ async function renderSessionView() {
 
     wrap.innerHTML = `<div style="padding:24px;border-radius:16px;background:rgba(15,23,42,0.9);border:1px solid rgba(56,189,248,0.3);text-align:center;color:#bae6fd;font-size:13px;">⏳ جاري تحميل الجلسة...</div>`;
 
-    const session = await getOrCreateCurrentSession();
-    if (!session) {
-        wrap.innerHTML = `<div style="padding:18px;border-radius:16px;background:rgba(15,23,42,0.9);border:1px solid rgba(248,113,113,0.4);text-align:center;"><strong style="color:#fca5a5;">⚠️ فشل تحميل بيانات الجلسة</strong><p style="color:#cbd5e1;font-size:12px;margin-top:8px;">تأكد إن ملف sessions.json موجود في نفس مجلد index.html</p></div>`;
-        return;
-    }
-
-    if (!session.currentStep) session.currentStep = "scene";
-    renderSessionStep(session.currentStep);
+    getOrCreateCurrentSession().then((session) => {
+        if (!session) {
+            wrap.innerHTML = `<div style="padding:18px;border-radius:16px;background:rgba(15,23,42,0.9);border:1px solid rgba(248,113,113,0.4);text-align:center;"><strong style="color:#fca5a5;">⚠️ فشل تحميل بيانات الجلسة</strong><p style="color:#cbd5e1;font-size:12px;margin-top:8px;">تأكد إن ملف sessions.json موجود في نفس مجلد index.html</p></div>`;
+            return;
+        }
+        if (!session.currentStep) session.currentStep = "scene";
+        renderSessionStep(session.currentStep);
+    });
 }
 
 function renderSessionStep(step) {
@@ -6772,6 +6823,23 @@ function renderSessionHeader(stepNum, stepTitle, stepSubtitle) {
     </div>`;
 }
 
+// ✅ ألوان المتحدثين
+const SPEAKER_COLOR_PALETTE = ["#38bdf8", "#34d399", "#fbbf24", "#f472b6", "#a78bfa", "#f87171", "#22d3ee", "#facc15"];
+
+function getSpeakerColor(speakerName) {
+    const name = String(speakerName || "").trim();
+    if (!name) return { color: "#c4b5fd", bg: "rgba(196,181,253,0.08)" };
+    if (/أحمد|ahmed/i.test(name)) return { color: "#34d399", bg: "rgba(52,211,153,0.12)" };
+    if (/موظف الجوازات|passport|beamte|polizei/i.test(name)) return { color: "#38bdf8", bg: "rgba(56,189,248,0.12)" };
+    if (/لوكاس|lukas/i.test(name)) return { color: "#fbbf24", bg: "rgba(251,191,36,0.12)" };
+    if (/المدير|chef|manager/i.test(name)) return { color: "#a78bfa", bg: "rgba(167,139,250,0.12)" };
+    let hash = 0;
+    for (let i = 0; i < name.length; i += 1) hash = ((hash << 5) - hash) + name.charCodeAt(i);
+    const idx = Math.abs(hash) % SPEAKER_COLOR_PALETTE.length;
+    const color = SPEAKER_COLOR_PALETTE[idx];
+    return { color, bg: color + "20" };
+}
+
 // ✅ Fallback SVG لو الصورة فشلت
 function buildFallbackSceneSvg(title, description) {
     const safeTitle = String(title || "مشهد الجلسة").replace(/[<>&"]/g, "");
@@ -6788,33 +6856,26 @@ function buildFallbackSceneSvg(title, description) {
 }
 
 async function generateSceneImageSafe(scenePrompt, title, description) {
-    const promptText = [
-        "Realistic photo, high quality, German learning scene",
-        scenePrompt || description || title || "German learning scene",
-        "no text, no watermark, no logo, natural lighting"
-    ].filter(Boolean).join(", ");
-
-    // ✅ 1. Pollinations.ai مباشرة من المتصفح
     try {
-        const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(promptText)}?width=900&height=400&nologo=true&seed=${Date.now()}`;
-        const resp = await fetch(url, { method: "GET" });
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 60000);
+        const resp = await fetch(`${API_BASE}/api/generate-scene-image`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ scenePrompt: scenePrompt || "", episodeTitle: title || "", episodeContext: description || "" }),
+            signal: controller.signal
+        });
+        clearTimeout(timeoutId);
         if (resp.ok) {
-            const blob = await resp.blob();
-            if (blob && blob.size > 1000) {
-                return { dataUrl: URL.createObjectURL(blob), source: "pollinations-browser" };
-            }
+            const data = await resp.json();
+            if (data?.imageDataUrl && !data.fallback) return { dataUrl: data.imageDataUrl, source: data.source || "ai" };
+            if (data?.imageDataUrl) return { dataUrl: data.imageDataUrl, source: data.source || "svg" };
         }
     } catch (_) { }
-
-    // ✅ 2. Pollinations (صيغة URL مباشرة — لو fetch فشل)
-    try {
-        const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(promptText)}?width=900&height=400&nologo=true&seed=${Date.now()}`;
-        return { dataUrl: url, source: "pollinations-url" };
-    } catch (_) { }
-
-    // ✅ 3. Fallback SVG
     return { dataUrl: buildFallbackSceneSvg(title, description), source: "svg" };
 }
+
+// ✅ Step 1: Scene
 async function renderSessionScene() {
     const wrap = $("session-view-wrap");
     const s = currentSessionState;
@@ -6849,7 +6910,7 @@ async function renderSessionScene() {
       </div>
     </div>`;
 
-    if (!imgUrl) {
+    if (!imgUrl && scene.scenePrompt) {
         const result = await generateSceneImageSafe(scene.scenePrompt, scene.title || s.content.title, scene.description || s.content.storyContext);
         if (result?.dataUrl) {
             images[imgKey] = { dataUrl: result.dataUrl, generatedAt: Date.now(), source: result.source };
@@ -6889,29 +6950,7 @@ async function renderSessionScene() {
     wrap.querySelector("#session-next-btn")?.addEventListener("click", () => advanceSessionStep());
 }
 
-// ✅ ألوان المتحدثين (أحمد ثابت + شخصيات ثابتة + ألوان مختلفة)
-const SPEAKER_COLOR_PALETTE = ["#38bdf8", "#34d399", "#fbbf24", "#f472b6", "#a78bfa", "#f87171", "#22d3ee", "#facc15"];
-
-function getSpeakerColor(speakerName) {
-    const name = String(speakerName || "").trim();
-    if (!name) return { color: "#c4b5fd", bg: "rgba(196,181,253,0.08)" };
-
-    // ✅ أحمد: لون ثابت (أخضر)
-    if (/أحمد|ahmed/i.test(name)) return { color: "#34d399", bg: "rgba(52,211,153,0.12)" };
-
-    // ✅ شخصيات ثابتة (لو هتكمل في القصة)
-    if (/موظف الجوازات|passport|beamte|polizei/i.test(name)) return { color: "#38bdf8", bg: "rgba(56,189,248,0.12)" };
-    if (/لوكاس|lukas/i.test(name)) return { color: "#fbbf24", bg: "rgba(251,191,36,0.12)" };
-    if (/المدير|chef|manager/i.test(name)) return { color: "#a78bfa", bg: "rgba(167,139,250,0.12)" };
-
-    // ✅ لون ديناميكي (hash من الاسم)
-    let hash = 0;
-    for (let i = 0; i < name.length; i += 1) hash = ((hash << 5) - hash) + name.charCodeAt(i);
-    const idx = Math.abs(hash) % SPEAKER_COLOR_PALETTE.length;
-    const color = SPEAKER_COLOR_PALETTE[idx];
-    return { color, bg: color.replace("#", "rgba(") + ",0.12)" };
-}
-
+// ✅ Step 2: Dialogue — بوكس واحد كبير (كل الحوار)
 function renderSessionDialogue() {
     const wrap = $("session-view-wrap");
     const s = currentSessionState;
@@ -6920,21 +6959,26 @@ function renderSessionDialogue() {
     wrap.innerHTML = `
     <div style="padding:16px;border-radius:16px;background:rgba(15,23,42,0.92);border:1px solid rgba(167,139,250,0.35);">
       ${renderSessionHeader(2, "الحوار", "اقرأ + اسمع + احفظ الكلمات")}
-      <div style="margin-bottom:10px;padding:8px 12px;border-radius:10px;background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.3);font-size:12px;color:#bae6fd;">💡 <strong>مرر الماوس</strong> على أي كلمة لرؤية ترجمتها — <strong>اضغط</strong> عليها لحفظها.</div>
-      <div id="session-dialogue-list" style="display:flex;flex-direction:column;gap:10px;">
+      <div style="margin-bottom:10px;padding:8px 12px;border-radius:10px;background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.3);font-size:12px;color:#bae6fd;">
+        💡 <strong>مرر الماوس</strong> على أي كلمة لرؤية ترجمتها — <strong>اضغط</strong> عليها لحفظها.
+      </div>
+
+      <!-- ✅ بوكس واحد كبير فيه الحوار كله -->
+      <div id="session-dialogue-box" style="padding:16px;border-radius:12px;background:rgba(2,6,23,0.6);border:1px solid rgba(148,163,184,0.2);display:flex;flex-direction:column;gap:14px;max-height:70vh;overflow-y:auto;">
         ${items.map((line, idx) => {
         const sp = getSpeakerColor(line.speaker);
         return `
-          <div style="padding:10px 12px;border-radius:10px;background:${sp.bg};border:1px solid ${sp.color}33;border-left:4px solid ${sp.color};">
+          <div style="padding:0;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
-              <strong style="color:${sp.color};font-size:13px;">${escapeHtml(line.speaker)}</strong>
+              <strong style="color:${sp.color};font-size:12px;">${escapeHtml(line.speaker)}</strong>
               <button type="button" class="sess-dlg-speak-btn" data-di="${idx}" style="padding:3px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.3);background:rgba(30,41,59,0.85);color:#f8fafc;font-size:11px;cursor:pointer;">🔊</button>
             </div>
-            <div class="sess-dlg-line" data-line-idx="${idx}" dir="ltr" style="color:${sp.color};font-weight:700;font-size:16px;line-height:1.8;"></div>
+            <div class="sess-dlg-line" data-line-idx="${idx}" dir="ltr" style="color:${sp.color};font-weight:700;font-size:16px;line-height:1.9;"></div>
             <div style="font-size:12px;color:#cbd5e1;margin-top:4px;">${escapeHtml(line.ar)}</div>
           </div>`;
     }).join("")}
       </div>
+
       <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px;">
         <button type="button" id="session-skip-btn" style="padding:10px 18px;border-radius:10px;border:1px solid rgba(148,163,184,0.3);background:rgba(30,41,59,0.85);color:#cbd5e1;font-weight:700;cursor:pointer;">⏭️ تخطي</button>
         <button type="button" id="session-next-btn" style="padding:10px 20px;border-radius:10px;border:none;background:linear-gradient(135deg,#a78bfa,#38bdf8);color:#020617;font-weight:800;cursor:pointer;">التالي: الكلمات →</button>
@@ -6963,6 +7007,7 @@ function renderSessionDialogue() {
     wrap.querySelector("#session-next-btn")?.addEventListener("click", () => advanceSessionStep());
 }
 
+// ✅ Step 3: Words
 function renderSessionWords() {
     const wrap = $("session-view-wrap");
     const s = currentSessionState;
@@ -7027,6 +7072,7 @@ function renderSessionWords() {
     wrap.querySelector("#session-next-btn")?.addEventListener("click", () => advanceSessionStep());
 }
 
+// ✅ Step 4: Verbs
 function renderSessionVerbs() {
     const wrap = $("session-view-wrap");
     const s = currentSessionState;
@@ -7095,6 +7141,7 @@ function renderSessionVerbs() {
     wrap.querySelector("#session-next-btn")?.addEventListener("click", () => advanceSessionStep());
 }
 
+// ✅ Step 5: Sentences
 function renderSessionSentences() {
     const wrap = $("session-view-wrap");
     const s = currentSessionState;
@@ -7158,6 +7205,7 @@ function renderSessionSentences() {
     wrap.querySelector("#session-next-btn")?.addEventListener("click", () => advanceSessionStep());
 }
 
+// ✅ Step 6: Exercises
 function renderSessionExercises() {
     const wrap = $("session-view-wrap");
     const s = currentSessionState;
@@ -7246,6 +7294,7 @@ function renderSessionExercisesList() {
     });
 }
 
+// ✅ Step 7: Finish
 function renderSessionFinish() {
     const wrap = $("session-view-wrap");
     wrap.innerHTML = `
@@ -7275,6 +7324,7 @@ function advanceSessionStep() {
         if (!s.completedSteps.includes(s.currentStep)) s.completedSteps.push(s.currentStep);
     }
     saveSessionData();
+    saveCurrentSessionState();
     renderSessionStep(s.currentStep);
 }
 
@@ -7284,41 +7334,105 @@ function markStepSkipped(step) {
     if (!s.skippedItems.includes(step)) s.skippedItems.push(step);
     if (!s.completedSteps.includes(step)) s.completedSteps.push(step);
     saveSessionData();
+    saveCurrentSessionState();
 }
 
+// ============================================================================
+// [16-PART3] TEST (WRITTEN + CHAR BAR + SPEAK + SHUFFLE) + ROADMAP + SRS + PROFILE
+// ============================================================================
+
+// ✅ بناء أسئلة الاختبار — 25 سؤال متنوع + Shuffle
 function buildSessionTestQuestions() {
     const s = currentSessionState;
     if (!s) return [];
     const questions = [];
     const content = s.content || {};
-    const words = content.words || [];
-    const verbs = content.verbs || [];
-    const sentences = content.sentences || [];
-    const dialogue = content.dialogue || [];
+    const words = [...(content.words || [])].sort(() => Math.random() - 0.5);
+    const verbs = [...(content.verbs || [])].sort(() => Math.random() - 0.5);
+    const sentences = [...(content.sentences || [])].sort(() => Math.random() - 0.5);
+    const dialogue = [...(content.dialogue || [])].sort(() => Math.random() - 0.5);
 
-    words.slice(0, 10).forEach((w) => {
+    // ✅ 1. كلمات (اختيار) — 5
+    words.slice(0, 5).forEach((w) => {
         const correct = w.meaning || "";
         if (!correct) return;
         const others = words.filter((x) => x.word !== w.word && x.meaning && x.meaning !== correct).map((x) => x.meaning).slice(0, 3);
-        questions.push({ id: `w-${w.word}`, type: "word-meaning", prompt: `ما معنى "${w.article || ""} ${w.word || ""}"؟`, correct, options: [correct, ...others].sort(() => Math.random() - 0.5), srsType: "word", srsKey: `${w.article || ""} ${w.word || ""}`.trim() });
+        questions.push({
+            id: `w-${w.word}`, type: "word-meaning",
+            word: `${w.article || ""} ${w.word || ""}`.trim(),
+            prompt: `ما معنى "${w.article || ""} ${w.word || ""}"؟`,
+            correct, options: [correct, ...others].sort(() => Math.random() - 0.5),
+            srsType: "word", srsKey: `${w.article || ""} ${w.word || ""}`.trim()
+        });
     });
 
-    verbs.forEach((v) => {
+    // ✅ 2. كلمات (كتابة) — 5
+    words.slice(5, 10).forEach((w) => {
+        const correct = w.meaning || "";
+        if (!correct) return;
+        questions.push({
+            id: `ww-${w.word}`, type: "write-meaning",
+            word: `${w.article || ""} ${w.word || ""}`.trim(),
+            prompt: `اكتب معنى "${w.article || ""} ${w.word || ""}" بالعربي:`,
+            correct, options: [],
+            srsType: "word", srsKey: `${w.article || ""} ${w.word || ""}`.trim()
+        });
+    });
+
+    // ✅ 3. أفعال (اختيار) — 3
+    verbs.slice(0, 3).forEach((v) => {
         if (!v.forms) return;
         const pronoun = PRONOUNS[Math.floor(Math.random() * PRONOUNS.length)];
         const correct = v.forms[pronoun];
         if (!correct) return;
         const others = PRONOUNS.map((p) => v.forms[p]).filter((f) => f && f !== correct).slice(0, 3);
-        questions.push({ id: `v-${v.infinitive}`, type: "verb-conjugation", prompt: `ما تصريف "${v.infinitive}" مع "${pronoun}"؟`, correct, options: [correct, ...others].sort(() => Math.random() - 0.5), srsType: "verb", srsKey: v.infinitive });
+        questions.push({
+            id: `v-${v.infinitive}`, type: "verb-conjugation",
+            prompt: `ما تصريف "${v.infinitive}" مع "${pronoun}"؟`,
+            correct, options: [correct, ...others].sort(() => Math.random() - 0.5),
+            srsType: "verb", srsKey: v.infinitive
+        });
     });
 
-    sentences.forEach((sent, idx) => {
+    // ✅ 4. أفعال (كتابة) — 3
+    verbs.slice(3, 6).forEach((v) => {
+        if (!v.forms) return;
+        const pronoun = PRONOUNS[Math.floor(Math.random() * PRONOUNS.length)];
+        const correct = v.forms[pronoun];
+        if (!correct) return;
+        questions.push({
+            id: `vw-${v.infinitive}`, type: "write-verb",
+            prompt: `اكتب تصريف "${v.infinitive}" مع "${pronoun}":`,
+            correct, options: [],
+            srsType: "verb", srsKey: v.infinitive
+        });
+    });
+
+    // ✅ 5. جمل (إكمال كتابة) — 2
+    sentences.slice(0, 2).forEach((sent, idx) => {
         const firstWord = String(sent.de || "").split(" ")[0];
         if (!firstWord) return;
         const rest = String(sent.de || "").replace(firstWord, "___");
-        questions.push({ id: `s-${idx}`, type: "sentence-fill", prompt: `أكمل: ${rest}`, correct: firstWord, options: [firstWord, "Ich", "Du", "Er"].sort(() => Math.random() - 0.5), srsType: "sentence", srsKey: sent.de });
+        questions.push({
+            id: `sw-${idx}`, type: "write-sentence",
+            prompt: `أكمل الجملة: ${rest}`,
+            correct: firstWord, options: [],
+            srsType: "sentence", srsKey: sent.de
+        });
     });
 
+    // ✅ 6. ترجمة جمل (كتابة) — 2
+    sentences.slice(2, 4).forEach((sent, idx) => {
+        if (!sent.de || !sent.ar) return;
+        questions.push({
+            id: `st-${idx}`, type: "write-meaning",
+            prompt: `اكتب ترجمة: "${sent.de}"`,
+            correct: sent.ar, options: [],
+            srsType: "sentence", srsKey: sent.de
+        });
+    });
+
+    // ✅ 7. الحوار — "مَن قال X؟" — 3
     dialogue.slice(0, 3).forEach((line, idx) => {
         const correct = line.speaker;
         if (!correct) return;
@@ -7329,23 +7443,28 @@ function buildSessionTestQuestions() {
         });
         const options = [correct, ...otherSpeakers.slice(0, 3)].sort(() => Math.random() - 0.5);
         questions.push({
-            id: `d-${idx}`,
-            type: "dialogue-speaker",
+            id: `d-${idx}`, type: "dialogue-speaker",
             prompt: `من قال: "${line.de}"؟`,
-            correct,
-            options,
-            srsType: "sentence",
-            srsKey: line.de
+            correct, options,
+            srsType: "sentence", srsKey: line.de
         });
     });
 
+    // ✅ 8. استماع (اختيار) — 2
     words.slice(0, 2).forEach((w) => {
         const correct = w.meaning || "";
         if (!correct) return;
         const others = words.filter((x) => x.meaning && x.meaning !== correct).map((x) => x.meaning).slice(0, 3);
-        questions.push({ id: `listen-${w.word}`, type: "listening", prompt: `🔊 استمع واختر المعنى`, correct, options: [correct, ...others].sort(() => Math.random() - 0.5), srsType: "word", srsKey: `${w.article || ""} ${w.word || ""}`.trim(), speakText: `${w.article || ""} ${w.word || ""}`.trim() });
+        questions.push({
+            id: `listen-${w.word}`, type: "listening",
+            prompt: `🔊 استمع واختر المعنى`,
+            correct, options: [correct, ...others].sort(() => Math.random() - 0.5),
+            srsType: "word", srsKey: `${w.article || ""} ${w.word || ""}`.trim(),
+            speakText: `${w.article || ""} ${w.word || ""}`.trim()
+        });
     });
 
+    // ✅ 9. الجلسات السابقة — 5 من كل جلسة (متسلسل)
     const data = loadSessionData();
     const prevSessions = Array.isArray(data.sessionsHistory) ? data.sessionsHistory : [];
     prevSessions.forEach((prev, prevIdx) => {
@@ -7375,7 +7494,18 @@ function startSessionTest(existingPending = null) {
     if (existingPending && existingPending.questions) questions = existingPending.questions;
     else questions = buildSessionTestQuestions();
     if (!questions.length) return;
+
+    // ✅ 1. لو فيه اختبار محفوظ — استرجعه
+    const savedTest = loadActiveSessionTest();
+    if (savedTest && !existingPending) {
+        activeSessionTest = savedTest;
+        renderSessionTestQuestion();
+        return;
+    }
+
+    // ✅ 2. اختبار جديد
     activeSessionTest = { questions, idx: 0, wrongIds: [], unknownIds: [], correctCount: 0, total: questions.length };
+    saveActiveSessionTest();
     renderSessionTestQuestion();
 }
 
@@ -7388,6 +7518,7 @@ function renderSessionTestQuestion() {
         if (t.wrongIds.length || t.unknownIds.length) {
             const retryQuestions = t.questions.filter((x) => t.wrongIds.includes(x.id) || t.unknownIds.includes(x.id));
             activeSessionTest = { questions: retryQuestions, idx: 0, wrongIds: [], unknownIds: [], correctCount: 0, total: retryQuestions.length };
+            saveActiveSessionTest();
             renderSessionTestQuestion();
             return;
         }
@@ -7401,6 +7532,10 @@ function renderSessionTestQuestion() {
         speakGerman(q.speakText, rate, voiceGender);
     }
 
+    const showSpeakBtn = (q.type === "word-meaning" || q.type === "word-reverse" || q.type === "listening" || q.speakText);
+    const speakText = q.speakText || q.word || "";
+    const isWritten = (q.type === "write-word" || q.type === "write-meaning" || q.type === "write-verb" || q.type === "write-sentence");
+
     wrap.innerHTML = `
     <div style="padding:16px;border-radius:16px;background:rgba(15,23,42,0.95);border:2px solid #f59e0b;display:flex;flex-direction:column;gap:12px;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -7410,12 +7545,30 @@ function renderSessionTestQuestion() {
       <div style="padding:14px;border-radius:10px;background:rgba(2,6,23,0.6);text-align:center;">
         <strong dir="ltr" style="font-size:18px;color:#38bdf8;">${escapeHtml(q.prompt)}</strong>
       </div>
+
+      ${showSpeakBtn && speakText ? `
+      <div style="display:flex;justify-content:center;margin-bottom:6px;">
+        <button type="button" id="sess-test-speak-btn" style="padding:9px 18px;border-radius:10px;border:1px solid rgba(56,189,248,0.5);background:rgba(14,165,233,0.18);color:#bae6fd;font-weight:700;cursor:pointer;">🔊 استمع للكلمة</button>
+      </div>` : ""}
+
+      ${isWritten ? `
+      <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-bottom:4px;">
+        ${["ä", "ö", "ü", "ß", "Ä", "Ö", "Ü"].map((ch) => `<button type="button" class="sess-test-char-btn" data-char="${escapeHtml(ch)}" style="min-width:38px;height:36px;padding:0 10px;border-radius:8px;border:1px solid rgba(148,163,184,0.3);background:rgba(30,41,59,0.9);color:#f8fafc;font-size:15px;font-weight:700;cursor:pointer;">${escapeHtml(ch)}</button>`).join("")}
+      </div>
+      <textarea id="sess-test-write-input" dir="ltr" rows="3" placeholder="اكتب الإجابة هنا..." style="width:100%;padding:12px;border-radius:10px;background:#0f172a;color:#f8fafc;border:1px solid rgba(148,163,184,0.3);font-family:inherit;font-size:15px;resize:vertical;"></textarea>
+      <div style="display:flex;gap:8px;justify-content:center;">
+        <button type="button" id="sess-test-submit-written-btn" style="padding:10px 20px;border-radius:10px;border:none;background:linear-gradient(135deg,#38bdf8,#34d399);color:#020617;font-weight:800;cursor:pointer;">✓ تحقق من الإجابة</button>
+        <button type="button" id="sess-test-unknown-btn" style="padding:9px 18px;border-radius:10px;border:1px solid rgba(251,191,36,0.5);background:rgba(245,158,11,0.15);color:#fbbf24;font-weight:700;cursor:pointer;">🤷 مش عارف</button>
+      </div>
+      ` : `
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;">
         ${q.options.map((opt) => `<button type="button" class="sess-test-opt-btn" data-val="${escapeHtml(opt)}" style="padding:11px 14px;border-radius:10px;border:1px solid rgba(148,163,184,0.3);background:rgba(15,23,42,0.8);color:#f8fafc;font-weight:700;cursor:pointer;">${escapeHtml(opt)}</button>`).join("")}
       </div>
       <div style="display:flex;gap:8px;justify-content:center;">
         <button type="button" id="sess-test-unknown-btn" style="padding:9px 18px;border-radius:10px;border:1px solid rgba(251,191,36,0.5);background:rgba(245,158,11,0.15);color:#fbbf24;font-weight:700;cursor:pointer;">🤷 مش عارف</button>
       </div>
+      `}
+
       <div id="sess-test-feedback" style="min-height:22px;font-size:13px;font-weight:700;text-align:center;"></div>
     </div>`;
 
@@ -7423,6 +7576,46 @@ function renderSessionTestQuestion() {
         btn.addEventListener("click", () => handleSessionTestAnswer(btn.getAttribute("data-val") || "", btn));
     });
     wrap.querySelector("#sess-test-unknown-btn")?.addEventListener("click", () => handleSessionTestAnswer("__UNKNOWN__", null));
+    wrap.querySelector("#sess-test-speak-btn")?.addEventListener("click", () => {
+        if (!speakText) return;
+        const { voiceGender, rate } = getEffectiveVoiceAndRate();
+        if (typeof stopAllAudio === "function") stopAllAudio();
+        speakGerman(speakText, rate, voiceGender);
+    });
+
+    wrap.querySelectorAll(".sess-test-char-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const ch = btn.getAttribute("data-char") || "";
+            const input = $("sess-test-write-input");
+            if (!input || !ch) return;
+            const val = input.value || "";
+            const start = typeof input.selectionStart === "number" ? input.selectionStart : val.length;
+            const end = typeof input.selectionEnd === "number" ? input.selectionEnd : val.length;
+            input.value = `${val.slice(0, start)}${ch}${val.slice(end)}`;
+            const nextPos = start + ch.length;
+            input.focus();
+            try { input.setSelectionRange(nextPos, nextPos); } catch (_) { }
+        });
+    });
+
+    wrap.querySelector("#sess-test-submit-written-btn")?.addEventListener("click", () => {
+        const input = $("sess-test-write-input");
+        if (!input) return;
+        const userAnswer = (input.value || "").trim();
+        handleSessionTestWrittenAnswer(userAnswer);
+    });
+
+    wrap.querySelector("#sess-test-write-input")?.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            const userAnswer = (e.target.value || "").trim();
+            handleSessionTestWrittenAnswer(userAnswer);
+        }
+    });
+
+    if (isWritten) {
+        setTimeout(() => $("sess-test-write-input")?.focus(), 100);
+    }
 }
 
 function handleSessionTestAnswer(chosen, btnEl) {
@@ -7439,13 +7632,74 @@ function handleSessionTestAnswer(chosen, btnEl) {
         if (q.srsType && q.srsKey) advanceSrsAfterAnswer(q.srsType, q.srsKey, true);
         if (fb) { fb.style.color = "#34d399"; fb.textContent = "✓ صح!"; }
         if (btnEl) { btnEl.style.background = "rgba(16,185,129,0.3)"; btnEl.style.borderColor = "#34d399"; }
+        saveActiveSessionTest();
         setTimeout(() => { t.idx += 1; renderSessionTestQuestion(); }, 600);
     } else {
         if (isUnknown) t.unknownIds.push(q.id); else t.wrongIds.push(q.id);
         if (q.srsType && q.srsKey) advanceSrsAfterAnswer(q.srsType, q.srsKey, false);
         if (fb) { fb.style.color = "#fca5a5"; fb.textContent = `${isUnknown ? "🤷" : "✗"} الصح: ${q.correct} — هيرجع تاني في آخر الاختبار`; }
         if (btnEl) { btnEl.style.background = "rgba(127,29,29,0.35)"; btnEl.style.borderColor = "#f87171"; }
+        saveActiveSessionTest();
         setTimeout(() => { t.idx += 1; renderSessionTestQuestion(); }, 1300);
+    }
+}
+
+function normalizeWrittenAnswer(str) {
+    return String(str || "").trim().toLowerCase().replace(/[.,!?;:()"'«»„“]/g, "").replace(/\s+/g, " ").trim();
+}
+
+function levenshteinDistance(a, b) {
+    const s = String(a || ""), t = String(b || "");
+    const m = s.length, n = t.length;
+    if (!m) return n;
+    if (!n) return m;
+    const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+    for (let i = 0; i <= m; i += 1) dp[i][0] = i;
+    for (let j = 0; j <= n; j += 1) dp[0][j] = j;
+    for (let i = 1; i <= m; i += 1) {
+        for (let j = 1; j <= n; j += 1) {
+            const cost = s[i - 1] === t[j - 1] ? 0 : 1;
+            dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+        }
+    }
+    return dp[m][n];
+}
+
+function checkWrittenAnswer(userAnswer, correctAnswer) {
+    const u = normalizeWrittenAnswer(userAnswer);
+    const c = normalizeWrittenAnswer(correctAnswer);
+    if (!u) return false;
+    if (u === c) return true;
+    if (c.length >= 3 && levenshteinDistance(u, c) <= 1) return true;
+    return false;
+}
+
+function handleSessionTestWrittenAnswer(userAnswer) {
+    const t = activeSessionTest;
+    if (!t) return;
+    const q = t.questions[t.idx];
+    const fb = $("sess-test-feedback");
+    const isCorrect = checkWrittenAnswer(userAnswer, q.correct);
+
+    if (isCorrect) {
+        t.correctCount += 1;
+        awardXp(5);
+        if (q.srsType && q.srsKey) advanceSrsAfterAnswer(q.srsType, q.srsKey, true);
+        if (fb) { fb.style.color = "#34d399"; fb.textContent = "✓ صح!"; }
+        const submitBtn = $("sess-test-submit-written-btn");
+        if (submitBtn) { submitBtn.disabled = true; submitBtn.style.opacity = "0.5"; }
+        const input = $("sess-test-write-input");
+        if (input) { input.disabled = true; input.style.borderColor = "#34d399"; input.style.background = "rgba(16,185,129,0.1)"; }
+        saveActiveSessionTest();
+        setTimeout(() => { t.idx += 1; renderSessionTestQuestion(); }, 1000);
+    } else {
+        t.wrongIds.push(q.id);
+        if (q.srsType && q.srsKey) advanceSrsAfterAnswer(q.srsType, q.srsKey, false);
+        if (fb) { fb.style.color = "#fca5a5"; fb.textContent = `✗ الصح: ${q.correct} — هيرجع تاني في آخر الاختبار`; }
+        const input = $("sess-test-write-input");
+        if (input) { input.style.borderColor = "#f87171"; input.style.background = "rgba(127,29,29,0.1)"; }
+        saveActiveSessionTest();
+        setTimeout(() => { t.idx += 1; renderSessionTestQuestion(); }, 2000);
     }
 }
 
@@ -7467,6 +7721,8 @@ function finishSessionTest() {
         awardXp(50);
         updateStreak();
         currentSessionState = null;
+        clearActiveSessionTest();
+        clearCurrentSessionState();
 
         if (wrap) {
             wrap.innerHTML = `
@@ -7670,13 +7926,6 @@ function renderHomeHeroStats() {
     if ($("hero-verbs")) $("hero-verbs").textContent = String((state.verbs || []).length);
     if ($("hero-level")) $("hero-level").textContent = level.short || "A0";
 }
-
-window.addEventListener("load", () => {
-    setTimeout(() => {
-        setupEpisodeImageUpload();
-    }, 600);
-});
-
 // ============================================================================
 // [17] SESSION BUILDER — AI GENERATION (AUTO COUNTS) + EDIT + TRANSLATE + SAVE
 // ============================================================================
