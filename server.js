@@ -23,7 +23,7 @@ app.use(express.static(process.cwd()));
 // [02] ENVIRONMENT & VOICES CONFIG
 // ============================================================================
 const PORT = Number(process.env.PORT || 3000);
-const MODEL = (process.env.GEMINI_MODEL || "gemini-2.5-flash").trim();
+const MODEL = (process.env.GEMINI_MODEL || "gemini-3.5-flash-lite").trim();
 const IMAGE_MODEL = (process.env.GEMINI_IMAGE_MODEL || "imagen-3.0-generate-002").trim();
 const apiKey = (process.env.GEMINI_API_KEY || "").trim();
 const ai = apiKey ? new GoogleGenAI({ apiKey }) : null;
