@@ -6681,6 +6681,37 @@ function renderEpisodeImageBox(episode, dataUrl) {
     box.innerHTML = `<img src="${dataUrl}" alt="Scene" style="width:100%;height:auto;display:block;border-radius:10px;" />`;
 }
 
+function appendSessionSequentially(newSession) {
+    const currentCustom = typeof loadCustomSessions === "function" ? loadCustomSessions() : [];
+    const list = Array.isArray(currentCustom) ? [...currentCustom] : [];
+
+    const baseId = newSession?.id || `session-${Date.now()}`;
+    const idTaken = list.some((s) => s && s.id === baseId);
+
+    const sessionToSave = {
+        ...newSession,
+        id: idTaken ? `${baseId}-${list.length + 1}` : baseId,
+        seq: list.length + 1,
+        savedAt: new Date().toISOString()
+    };
+
+    list.push(sessionToSave);
+
+    if (typeof saveCustomSessions === "function") {
+        saveCustomSessions(list);
+    }
+    if (typeof sessionsCache !== "undefined") {
+        sessionsCache = null;
+    }
+    if (typeof saveState === "function") {
+        saveState(true);
+    }
+    if (typeof renderSessionsList === "function") {
+        renderSessionsList();
+    }
+
+    return sessionToSave;
+}
 
 // ============================================================================
 // [16-PART2] SESSION ENGINE — FLOW + DIALOGUE + WORDS + VERBS + SENTENCES + TEST
