@@ -7551,7 +7551,7 @@ function renderSessionTestQuestion() {
       <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-bottom:4px;">
         ${["ä", "ö", "ü", "ß", "Ä", "Ö", "Ü"].map((ch) => `<button type="button" class="sess-test-char-btn" data-char="${escapeHtml(ch)}" style="min-width:38px;height:36px;padding:0 10px;border-radius:8px;border:1px solid rgba(148,163,184,0.3);background:rgba(30,41,59,0.9);color:#f8fafc;font-size:15px;font-weight:700;cursor:pointer;">${escapeHtml(ch)}</button>`).join("")}
       </div>
-      <textarea id="sess-test-write-input" dir="ltr" rows="3" placeholder="اكتب الإجابة هنا..." style="width:100%;padding:12px;border-radius:10px;background:#0f172a;color:#f8fafc;border:1px solid rgba(148,163,184,0.3);font-family:inherit;font-size:15px;resize:vertical;"></textarea>
+      <textarea id="sess-test-write-input" dir="ltr" rows="3" placeholder="اكتب الإجابة هنا... (Enter = تحقق)" style="width:100%;padding:12px;border-radius:10px;background:#0f172a;color:#f8fafc;border:1px solid rgba(148,163,184,0.3);font-family:inherit;font-size:15px;resize:vertical;"></textarea>
       <div style="display:flex;gap:8px;justify-content:center;">
         <button type="button" id="sess-test-submit-written-btn" style="padding:10px 20px;border-radius:10px;border:none;background:linear-gradient(135deg,#38bdf8,#34d399);color:#020617;font-weight:800;cursor:pointer;">✓ تحقق من الإجابة</button>
         <button type="button" id="sess-test-unknown-btn" style="padding:9px 18px;border-radius:10px;border:1px solid rgba(251,191,36,0.5);background:rgba(245,158,11,0.15);color:#fbbf24;font-weight:700;cursor:pointer;">🤷 مش عارف</button>
@@ -7594,14 +7594,20 @@ function renderSessionTestQuestion() {
         });
     });
 
+    // ✅ زر "تحقق"
     wrap.querySelector("#sess-test-submit-written-btn")?.addEventListener("click", () => {
         const input = $("sess-test-write-input");
         if (!input) return;
         const userAnswer = (input.value || "").trim();
+        if (!userAnswer) {
+            const fb = $("sess-test-feedback");
+            if (fb) { fb.style.color = "#fbbf24"; fb.textContent = "⚠️ اكتب الإجابة أولاً."; }
+            return;
+        }
         handleSessionTestWrittenAnswer(userAnswer);
     });
 
-    // ✅ Enter في textarea → تحقق من الإجابة
+    // ✅ Enter في textarea → تحقق
     const writeInput = wrap.querySelector("#sess-test-write-input");
     if (writeInput) {
         writeInput.addEventListener("keydown", (e) => {
@@ -7609,9 +7615,12 @@ function renderSessionTestQuestion() {
                 e.preventDefault();
                 e.stopPropagation();
                 const userAnswer = (writeInput.value || "").trim();
-                if (userAnswer) {
-                    handleSessionTestWrittenAnswer(userAnswer);
+                if (!userAnswer) {
+                    const fb = $("sess-test-feedback");
+                    if (fb) { fb.style.color = "#fbbf24"; fb.textContent = "⚠️ اكتب الإجابة أولاً."; }
+                    return;
                 }
+                handleSessionTestWrittenAnswer(userAnswer);
             }
         });
     }
@@ -7620,7 +7629,6 @@ function renderSessionTestQuestion() {
         setTimeout(() => $("sess-test-write-input")?.focus(), 100);
     }
 }
-
 function handleSessionTestAnswer(chosen, btnEl) {
     const t = activeSessionTest;
     if (!t) return;
