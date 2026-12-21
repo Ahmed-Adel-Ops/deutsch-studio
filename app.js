@@ -7342,6 +7342,7 @@ function markStepSkipped(step) {
 // ============================================================================
 
 // ✅ بناء أسئلة الاختبار — 25 سؤال متنوع + Shuffle
+// ✅ بناء أسئلة الاختبار — 30 سؤال متنوع (كتابي + اختيار) + Shuffle
 function buildSessionTestQuestions() {
     const s = currentSessionState;
     if (!s) return [];
@@ -7487,7 +7488,6 @@ function buildSessionTestQuestions() {
     saveSessionData();
     return questions;
 }
-
 function startSessionTest(existingPending = null) {
     const data = loadSessionData();
     let questions;
@@ -7644,10 +7644,25 @@ function handleSessionTestAnswer(chosen, btnEl) {
     }
 }
 
+// ✅ تطبيع النص العربي (همزات + تاء مربوطة + ألف + مسافات + ترقيم)
 function normalizeWrittenAnswer(str) {
-    return String(str || "").trim().toLowerCase().replace(/[.,!?;:()"'«»„“]/g, "").replace(/\s+/g, " ").trim();
+    return String(str || "")
+        .trim()
+        .toLowerCase()
+        // ✅ همزات
+        .replace(/[أإآ]/g, "ا")
+        // ✅ تاء مربوطة → هـ
+        .replace(/ة/g, "ه")
+        // ✅ ألف مقصورة → ي
+        .replace(/ى/g, "ي")
+        // ✅ إزالة التشكيل
+        .replace(/[\u064B-\u065F]/g, "")
+        // ✅ إزالة الترقيم
+        .replace(/[.,!?;:()"'«»„“]/g, "")
+        // ✅ مسافات
+        .replace(/\s+/g, " ")
+        .trim();
 }
-
 function levenshteinDistance(a, b) {
     const s = String(a || ""), t = String(b || "");
     const m = s.length, n = t.length;
