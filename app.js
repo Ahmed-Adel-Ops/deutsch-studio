@@ -6681,11 +6681,12 @@ function renderEpisodeImageBox(episode, dataUrl) {
     box.innerHTML = `<img src="${dataUrl}" alt="Scene" style="width:100%;height:auto;display:block;border-radius:10px;" />`;
 }
 
+
 // ============================================================================
 // [16-PART2] SESSION ENGINE — FLOW + DIALOGUE + WORDS + VERBS + SENTENCES + TEST
 // ============================================================================
 
-// ✅ حفظ/تحميل تقدم الجلسة (عشان لو خرج ورجع — يكمّل من نفس المكان)
+// ✅ حفظ/تحميل تقدم الجلسة
 function saveCurrentSessionState() {
     try {
         if (currentSessionState) {
@@ -6712,7 +6713,7 @@ function clearCurrentSessionState() {
     try { localStorage.removeItem("deutsch_studio_session_state_v1"); } catch (_) { }
 }
 
-// ✅ حفظ/تحميل تقدم الاختبار (لو خرج ورجع — يكمّل من نفس السؤال)
+// ✅ حفظ/تحميل تقدم الاختبار
 function saveActiveSessionTest() {
     try {
         if (activeSessionTest) {
@@ -6739,13 +6740,12 @@ function clearActiveSessionTest() {
     try { localStorage.removeItem("deutsch_studio_active_test_v1"); } catch (_) { }
 }
 
-// ✅ إنشاء/استرجاع الجلسة الحالية
+// ✅ إنشاء/استرجاع الجلسة
 async function getOrCreateCurrentSession() {
     const data = loadSessionData();
     if (data.sessionsToday >= data.maxSessionsPerDay) return null;
     if (currentSessionState) return currentSessionState;
 
-    // ✅ استرجاع من localStorage (لو المستخدم خرج ورجع)
     const saved = loadCurrentSessionState();
     if (saved) {
         currentSessionState = saved;
@@ -6840,7 +6840,7 @@ function getSpeakerColor(speakerName) {
     return { color, bg: color + "20" };
 }
 
-// ✅ Fallback SVG لو الصورة فشلت
+// ✅ Fallback SVG
 function buildFallbackSceneSvg(title, description) {
     const safeTitle = String(title || "مشهد الجلسة").replace(/[<>&"]/g, "");
     const safeDesc = String(description || "").slice(0, 110).replace(/[<>&"]/g, "");
@@ -6950,7 +6950,7 @@ async function renderSessionScene() {
     wrap.querySelector("#session-next-btn")?.addEventListener("click", () => advanceSessionStep());
 }
 
-// ✅ Step 2: Dialogue — بوكس واحد كبير (كل الحوار)
+// ✅ Step 2: Dialogue — كل سطر في كارت منفصل (بدون سكرول)
 function renderSessionDialogue() {
     const wrap = $("session-view-wrap");
     const s = currentSessionState;
@@ -6962,23 +6962,20 @@ function renderSessionDialogue() {
       <div style="margin-bottom:10px;padding:8px 12px;border-radius:10px;background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.3);font-size:12px;color:#bae6fd;">
         💡 <strong>مرر الماوس</strong> على أي كلمة لرؤية ترجمتها — <strong>اضغط</strong> عليها لحفظها.
       </div>
-
-      <!-- ✅ بوكس واحد كبير فيه الحوار كله -->
-      <div id="session-dialogue-box" style="padding:16px;border-radius:12px;background:rgba(2,6,23,0.6);border:1px solid rgba(148,163,184,0.2);display:flex;flex-direction:column;gap:14px;max-height:70vh;overflow-y:auto;">
+            <div id="session-dialogue-list" style="display:flex;flex-direction:column;gap:10px;max-height:70vh;overflow-y:auto;padding-right:4px;">
         ${items.map((line, idx) => {
         const sp = getSpeakerColor(line.speaker);
         return `
-          <div style="padding:0;">
+          <div style="padding:10px 12px;border-radius:10px;background:${sp.bg};border:1px solid ${sp.color}33;border-left:4px solid ${sp.color};">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
-              <strong style="color:${sp.color};font-size:12px;">${escapeHtml(line.speaker)}</strong>
+              <strong style="color:${sp.color};font-size:13px;">${escapeHtml(line.speaker)}</strong>
               <button type="button" class="sess-dlg-speak-btn" data-di="${idx}" style="padding:3px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.3);background:rgba(30,41,59,0.85);color:#f8fafc;font-size:11px;cursor:pointer;">🔊</button>
             </div>
-            <div class="sess-dlg-line" data-line-idx="${idx}" dir="ltr" style="color:${sp.color};font-weight:700;font-size:16px;line-height:1.9;"></div>
+            <div class="sess-dlg-line" data-line-idx="${idx}" dir="ltr" style="color:${sp.color};font-weight:700;font-size:16px;line-height:1.8;"></div>
             <div style="font-size:12px;color:#cbd5e1;margin-top:4px;">${escapeHtml(line.ar)}</div>
           </div>`;
     }).join("")}
       </div>
-
       <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px;">
         <button type="button" id="session-skip-btn" style="padding:10px 18px;border-radius:10px;border:1px solid rgba(148,163,184,0.3);background:rgba(30,41,59,0.85);color:#cbd5e1;font-weight:700;cursor:pointer;">⏭️ تخطي</button>
         <button type="button" id="session-next-btn" style="padding:10px 20px;border-radius:10px;border:none;background:linear-gradient(135deg,#a78bfa,#38bdf8);color:#020617;font-weight:800;cursor:pointer;">التالي: الكلمات →</button>
@@ -7336,7 +7333,6 @@ function markStepSkipped(step) {
     saveSessionData();
     saveCurrentSessionState();
 }
-
 // ============================================================================
 // [16-PART3] TEST (WRITTEN + CHAR BAR + SPEAK + SHUFFLE) + ROADMAP + SRS + PROFILE
 // ============================================================================
@@ -7644,9 +7640,9 @@ function handleSessionTestAnswer(chosen, btnEl) {
     }
 }
 
-// ✅ تطبيع النص العربي (همزات + تاء مربوطة + ألف + مسافات + ترقيم)
+// ✅ تطبيع النص (همزات + تاء مربوطة + ألف + مسافات + ترقيم + إزالة "ال" / أدوات التعريف)
 function normalizeWrittenAnswer(str) {
-    return String(str || "")
+    let s = String(str || "")
         .trim()
         .toLowerCase()
         // ✅ همزات
@@ -7662,62 +7658,19 @@ function normalizeWrittenAnswer(str) {
         // ✅ مسافات
         .replace(/\s+/g, " ")
         .trim();
-}
-function levenshteinDistance(a, b) {
-    const s = String(a || ""), t = String(b || "");
-    const m = s.length, n = t.length;
-    if (!m) return n;
-    if (!n) return m;
-    const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
-    for (let i = 0; i <= m; i += 1) dp[i][0] = i;
-    for (let j = 0; j <= n; j += 1) dp[0][j] = j;
-    for (let i = 1; i <= m; i += 1) {
-        for (let j = 1; j <= n; j += 1) {
-            const cost = s[i - 1] === t[j - 1] ? 0 : 1;
-            dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
-        }
-    }
-    return dp[m][n];
-}
 
-function checkWrittenAnswer(userAnswer, correctAnswer) {
-    const u = normalizeWrittenAnswer(userAnswer);
-    const c = normalizeWrittenAnswer(correctAnswer);
-    if (!u) return false;
-    if (u === c) return true;
-    if (c.length >= 3 && levenshteinDistance(u, c) <= 1) return true;
-    return false;
+    // ✅ إزالة "ال" من أول الكلمة (أداة التعريف العربية)
+    const words = s.split(" ").map((w) => {
+        if (w.startsWith("ال") && w.length > 3) return w.slice(2);
+        return w;
+    });
+    s = words.join(" ").trim();
+
+    // ✅ إزالة أدوات التعريف الألمانية (der / die / das) من أول الجملة
+    s = s.replace(/^(der|die|das)\s+/i, "");
+
+    return s;
 }
-
-function handleSessionTestWrittenAnswer(userAnswer) {
-    const t = activeSessionTest;
-    if (!t) return;
-    const q = t.questions[t.idx];
-    const fb = $("sess-test-feedback");
-    const isCorrect = checkWrittenAnswer(userAnswer, q.correct);
-
-    if (isCorrect) {
-        t.correctCount += 1;
-        awardXp(5);
-        if (q.srsType && q.srsKey) advanceSrsAfterAnswer(q.srsType, q.srsKey, true);
-        if (fb) { fb.style.color = "#34d399"; fb.textContent = "✓ صح!"; }
-        const submitBtn = $("sess-test-submit-written-btn");
-        if (submitBtn) { submitBtn.disabled = true; submitBtn.style.opacity = "0.5"; }
-        const input = $("sess-test-write-input");
-        if (input) { input.disabled = true; input.style.borderColor = "#34d399"; input.style.background = "rgba(16,185,129,0.1)"; }
-        saveActiveSessionTest();
-        setTimeout(() => { t.idx += 1; renderSessionTestQuestion(); }, 1000);
-    } else {
-        t.wrongIds.push(q.id);
-        if (q.srsType && q.srsKey) advanceSrsAfterAnswer(q.srsType, q.srsKey, false);
-        if (fb) { fb.style.color = "#fca5a5"; fb.textContent = `✗ الصح: ${q.correct} — هيرجع تاني في آخر الاختبار`; }
-        const input = $("sess-test-write-input");
-        if (input) { input.style.borderColor = "#f87171"; input.style.background = "rgba(127,29,29,0.1)"; }
-        saveActiveSessionTest();
-        setTimeout(() => { t.idx += 1; renderSessionTestQuestion(); }, 2000);
-    }
-}
-
 function finishSessionTest() {
     const wrap = $("session-view-wrap");
     const data = loadSessionData();
