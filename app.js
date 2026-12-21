@@ -7601,13 +7601,20 @@ function renderSessionTestQuestion() {
         handleSessionTestWrittenAnswer(userAnswer);
     });
 
-    wrap.querySelector("#sess-test-write-input")?.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" && !e.shiftKey) {
-            e.preventDefault();
-            const userAnswer = (e.target.value || "").trim();
-            handleSessionTestWrittenAnswer(userAnswer);
-        }
-    });
+    // ✅ Enter في textarea → تحقق من الإجابة
+    const writeInput = wrap.querySelector("#sess-test-write-input");
+    if (writeInput) {
+        writeInput.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                e.stopPropagation();
+                const userAnswer = (writeInput.value || "").trim();
+                if (userAnswer) {
+                    handleSessionTestWrittenAnswer(userAnswer);
+                }
+            }
+        });
+    }
 
     if (isWritten) {
         setTimeout(() => $("sess-test-write-input")?.focus(), 100);
