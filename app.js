@@ -7733,6 +7733,60 @@ function handleSessionTestWrittenAnswer(userAnswer) {
         setTimeout(() => { t.idx += 1; renderSessionTestQuestion(); }, 2000);
     }
 }
+function finishSessionTest() {
+    const wrap = $("session-view-wrap");
+    const data = loadSessionData();
+    const t = activeSessionTest;
+    const gdata = loadGamificationData();
+
+    if (t && t.total > 0 && t.correctCount >= t.total) {
+        // ✅ نجاح
+        data.sessionsToday += 1;
+        data.pendingTest = null;
+        data.sessionsHistory.push({ id: `session-${Date.now()}`, title: (currentSessionState?.content?.title) || "جلسة", level: (currentSessionState?.content?.level) || "A0", passedAt: Date.now(), testQuestions: t.questions });
+        saveSessionData();
+        gdata.totalQuizzes += 1;
+        if (t.correctCount > gdata.bestStreak) gdata.bestStreak = t.correctCount;
+        saveGamificationData();
+        checkAndAwardBadges();
+        awardXp(50);
+        updateStreak();
+        currentSessionState = null;
+        clearActiveSessionTest();
+        clearCurrentSessionState();
+
+        if (wrap) {
+            wrap.innerHTML = `
+            <div style="padding:20px;border-radius:16px;background:linear-gradient(135deg,rgba(15,23,42,0.98),rgba(2,6,23,0.98));border:2px solid #34d399;text-align:center;">
+              <div style="font-size:48px;">🎉</div>
+              <strong style="color:#34d399;font-size:18px;">مبروك! اجتزت اختبار الجلسة 100%</strong>
+              <p style="color:#cbd5e1;font-size:13px;margin:8px 0;">كسبت +50 XP + شارة!</p>
+              <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px;">
+                <button type="button" id="session-next-btn" style="padding:10px 20px;border-radius:10px;border:none;background:linear-gradient(135deg,#38bdf8,#34d399);color:#020617;font-weight:800;cursor:pointer;">▶️ ابدأ جلسة جديدة</button>
+                <button type="button" id="session-back-home-btn" style="padding:10px 20px;border-radius:10px;border:1px solid rgba(148,163,184,0.3);background:rgba(30,41,59,0.85);color:#cbd5e1;font-weight:700;cursor:pointer;">🏠 الرئيسية</button>
+              </div>
+            </div>`;
+            wrap.querySelector("#session-next-btn")?.addEventListener("click", () => { currentSessionState = null; renderSessionView(); });
+            wrap.querySelector("#session-back-home-btn")?.addEventListener("click", () => { if (typeof showView === "function") showView("view-home"); });
+        }
+        activeSessionTest = null;
+    } else {
+        // ❌ فشل
+        data.pendingTest = { questions: t.questions, failedAt: Date.now() };
+        saveSessionData();
+        if (wrap) {
+            wrap.innerHTML = `
+            <div style="padding:20px;border-radius:16px;background:rgba(15,23,42,0.98);border:2px solid #f87171;text-align:center;">
+              <div style="font-size:48px;">😢</div>
+              <strong style="color:#fca5a5;font-size:18px;">للأسف، الاختبار محتاج 100%</strong>
+              <p style="color:#cbd5e1;font-size:13px;margin:8px 0;">كسبت ${t.correctCount} من ${t.total}. لازم تجيب 100% عشان تفتح جلسة جديدة.</p>
+              <button type="button" id="session-retry-test-btn" style="padding:10px 20px;border-radius:10px;border:none;background:linear-gradient(135deg,#f87171,#fbbf24);color:#020617;font-weight:800;cursor:pointer;">🔄 أعد الاختبار</button>
+            </div>`;
+            wrap.querySelector("#session-retry-test-btn")?.addEventListener("click", () => startSessionTest(data.pendingTest));
+        }
+        activeSessionTest = null;
+    }
+}
 // === ROADMAP VIEW ===
 function renderRoadmapView() {
     const wrap = $("roadmap-view-wrap");
