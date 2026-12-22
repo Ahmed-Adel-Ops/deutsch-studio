@@ -385,6 +385,7 @@ ${text}`;
 // ============================================================================
 // [07] SESSION GENERATION & TRANSLATION (NEW)
 // ============================================================================
+// ✅ /api/generate-session — Gemini (prompt محسّن + retry + timeout أطول)
 app.post("/api/generate-session", async (req, res) => {
     const { topic = "", level = "A0", wordCount = 20, verbCount = 5, sentenceCount = 3, dialogueLines = 24 } = req.body || {};
     const cleanTopic = String(topic || "").trim();
@@ -394,29 +395,45 @@ app.post("/api/generate-session", async (req, res) => {
 
     const prompt = buildSessionGenerationPrompt({ topic: cleanTopic, level, wordCount, verbCount, sentenceCount, dialogueLines });
 
-    try {
-        const response = await Promise.race([
-            ai.models.generateContent({ model: MODEL, contents: prompt, config: { responseMimeType: "application/json" } }),
-            new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 45000))
-        ]);
+    let lastError = "";
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+        try {
+            const response = await Promise.race([
+                ai.models.generateContent({
+                    model: MODEL,
+                    contents: prompt,
+                    config: { responseMimeType: "application/json" }
+                }),
+                new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 60000))
+            ]);
 
-        const raw = String(response?.text || "").trim();
-        const match = raw.match(/\{[\s\S]*\}/);
-        const parsed = JSON.parse(match ? match[0] : raw);
+            const raw = String(response?.text || "").trim();
+            if (!raw) { lastError = "Empty response"; continue; }
 
-        const safeScene = parsed.scene && typeof parsed.scene === "object"
-            ? { title: String(parsed.scene.title || cleanTopic), subtitle: String(parsed.scene.subtitle || ""), description: String(parsed.scene.description || ""), scenePrompt: String(parsed.scene.scenePrompt || "") }
-            : { title: cleanTopic, subtitle: "", description: "", scenePrompt: "" };
+            const match = raw.match(/\{[\s\S]*\}/);
+            const parsed = JSON.parse(match ? match[0] : raw);
 
-        const safeDialogue = Array.isArray(parsed.dialogue) ? parsed.dialogue.map((l) => ({ speaker: String(l.speaker || ""), de: String(l.de || ""), ar: String(l.ar || "") })) : [];
-        const safeWords = Array.isArray(parsed.words) ? parsed.words.map((w) => ({ word: String(w.word || ""), article: String(w.article || "der"), meaning: String(w.meaning || ""), example: String(w.example || ""), exampleAr: String(w.exampleAr || "") })) : [];
-        const safeVerbs = Array.isArray(parsed.verbs) ? parsed.verbs.map((v) => ({ infinitive: String(v.infinitive || ""), type: ["regular", "irregular", "compound"].includes(v.type) ? v.type : "regular", meaning: String(v.meaning || ""), forms: v.forms && typeof v.forms === "object" ? v.forms : {}, example: String(v.example || ""), exampleAr: String(v.exampleAr || "") })) : [];
-        const safeSentences = Array.isArray(parsed.sentences) ? parsed.sentences.map((s) => ({ de: String(s.de || ""), ar: String(s.ar || "") })) : [];
+            if (!parsed || !Array.isArray(parsed.dialogue) || !Array.isArray(parsed.words)) {
+                lastError = "Invalid JSON structure";
+                continue;
+            }
 
-        return res.json({ ok: true, session: { id: `session-${Date.now()}`, title: `جلسة: ${cleanTopic}`, level, topic: cleanTopic, scene: safeScene, dialogue: safeDialogue, words: safeWords, verbs: safeVerbs, sentences: safeSentences } });
-    } catch (err) {
-        return res.status(500).json({ error: `فشل التوليد: ${err.message || err}` });
+            const safeScene = parsed.scene && typeof parsed.scene === "object"
+                ? { title: String(parsed.scene.title || cleanTopic), subtitle: String(parsed.scene.subtitle || ""), description: String(parsed.scene.description || ""), scenePrompt: String(parsed.scene.scenePrompt || "") }
+                : { title: cleanTopic, subtitle: "", description: "", scenePrompt: "" };
+
+            const safeDialogue = parsed.dialogue.map((l) => ({ speaker: String(l.speaker || ""), de: String(l.de || ""), ar: String(l.ar || "") }));
+            const safeWords = parsed.words.map((w) => ({ word: String(w.word || ""), article: String(w.article || "der"), meaning: String(w.meaning || ""), example: String(w.example || ""), exampleAr: String(w.exampleAr || "") }));
+            const safeVerbs = parsed.verbs.map((v) => ({ infinitive: String(v.infinitive || ""), type: ["regular", "irregular", "compound"].includes(v.type) ? v.type : "regular", meaning: String(v.meaning || ""), forms: v.forms && typeof v.forms === "object" ? v.forms : {}, example: String(v.example || ""), exampleAr: String(v.exampleAr || "") }));
+            const safeSentences = parsed.sentences.map((s) => ({ de: String(s.de || ""), ar: String(s.ar || "") }));
+
+            return res.json({ ok: true, session: { id: `session-${Date.now()}`, title: `جلسة: ${cleanTopic}`, level, topic: cleanTopic, scene: safeScene, dialogue: safeDialogue, words: safeWords, verbs: safeVerbs, sentences: safeSentences } });
+        } catch (err) {
+            lastError = err.message || String(err);
+        }
     }
+
+    return res.status(500).json({ error: `فشل التوليد: ${lastError}` });
 });
 
 function buildSessionGenerationPrompt({ topic, level, wordCount, verbCount, sentenceCount, dialogueLines }) {
