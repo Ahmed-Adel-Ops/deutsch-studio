@@ -289,75 +289,99 @@ app.post("/api/tts-de", async (req, res) => {
     return res.json(audio);
 });
 
+// ✅ /api/translate — Gemini فقط (prompt محسّن — قواعد + أمثلة)
 app.post("/api/translate", async (req, res) => {
     const text = String(req.body?.text || "").trim();
     const direction = req.body?.direction === "ar-to-de" ? "ar-to-de" : "de-to-ar";
     if (!text) return res.status(400).json({ error: "النص مطلوب." });
 
-    if (ai) {
-        try {
-            const prompt = direction === "ar-to-de"
-                ? `ترجم الجملة العربية التالية إلى ألمانية صحيحة ومباشرة (مستوى A1/A2)، وأعد الجملة الألمانية فقط بدون علامات اقتباس أو شرح:\n${text}`
-                : `ترجم الجملة الألمانية التالية إلى عربية واضحة ومختصرة، وأعد الترجمة فقط بدون شرح:\n${text}`;
-            const response = await Promise.race([
-                ai.models.generateContent({ model: MODEL, contents: prompt }),
-                new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 10000))
-            ]);
-            const out = String(response?.text || "").trim();
-            if (out) return res.json({ ok: true, translation: out });
-        } catch (_) { }
+    if (!ai) {
+        return res.status(500).json({ error: "Gemini API غير مهيأ." });
     }
 
-    return res.json({ ok: true, translation: fallbackTranslate(text, direction) });
-});
+    try {
+        const prompt = direction === "ar-to-de"
+            ? `أنت مترجم محترف. ترجم الجملة العربية التالية إلى الألمانية الصحيحة (مستوى A1/A2).
 
-app.post("/api/sync-summary", (req, res) => {
-    const digest = formatSyncDigest(req.body || {});
-    return res.json({ ok: true, digest });
-});
+⚠️ قواعد صارمة:
+1. أعد الترجمة فقط — بدون شرح أو علامات اقتباس.
+2. اللغات:
+   - العربية = Arabisch
+   - الألمانية = Deutsch
+   - الإنجليزية = Englisch
+   - الفرنسية = Französisch
+   - الإسبانية = Spanisch
+   - الإيطالية = Italienisch
+   - التركية = Türkisch
+3. الأسماء الصحيحة:
+   - القاهرة = Kairo
+   - مصر = Ägypten
+   - ألمانيا = Deutschland
+   - برلين = Berlin
+   - الإسكندرية = Alexandria
+   - الرياض = Riad
+   - جدة = Dschidda
+4. أمثلة (مهمة جداً):
+   - "أنا أسكن في القاهرة" → "Ich wohne in Kairo."
+   - "أنا أسكن في مصر" → "Ich wohne in Ägypten."
+   - "أنا أتعلم الإسبانية" → "Ich lerne Spanisch."
+   - "أنا أتعلم الألمانية" → "Ich lerne Deutsch."
+   - "أنا أتعلم العربية" → "Ich lerne Arabisch."
+   - "أنا أعمل" → "Ich arbeite."
+   - "اسمي أحمد" → "Ich heiße Ahmed."
+   - "عمري 30 سنة" → "Ich bin 30 Jahre alt."
+   - "أنا مهندس" → "Ich bin Ingenieur."
+   - "أنا مدير تشغيل في متجر إلكتروني" → "Ich bin Betriebsleiter in einem Online-Shop."
 
-app.post("/api/generate-scene-image", async (req, res) => {
-    const { scenePrompt = "", episodeTitle = "", episodeContext = "" } = req.body || {};
-    const result = await generateSceneImageFromApi(scenePrompt, episodeTitle, episodeContext);
-    return res.json({ ok: true, imageDataUrl: result.imageDataUrl, fallback: Boolean(result.fallback), source: result.source || "fallback" });
-});
+الجملة:
+${text}`
+            : `أنت مترجم محترف. ترجم الجملة الألمانية التالية إلى العربية الصحيحة.
 
-app.post("/api/coach", async (req, res) => {
-    const { scenario = "airport", episodeTitle = "", episodeContext = "", targetWords = [], messages = [], userMessage = "" } = req.body || {};
-    const cleanMsg = String(userMessage || "").trim();
-    if (!cleanMsg) return res.status(400).json({ error: "اكتب أو انطق رسالة أولاً." });
+⚠️ قواعد صارمة:
+1. أعد الترجمة فقط — بدون شرح أو علامات اقتباس.
+2. الأسماء الصحيحة:
+   - Ägypten = مصر (مش القاهرة)
+   - Kairo = القاهرة
+   - Deutschland = ألمانيا
+   - Berlin = برلين
+   - Alexandria = الإسكندرية
+   - Riad = الرياض
+   - Dschidda = جدة
+3. اللغات:
+   - Arabisch = العربية
+   - Deutsch = الألمانية
+   - Englisch = الإنجليزية
+   - Französisch = الفرنسية
+   - Spanisch = الإسبانية
+   - Italienisch = الإيطالية
+   - Türkisch = التركية
+4. أمثلة (مهمة جداً):
+   - "Ich wohne in Kairo." → "أنا أسكن في القاهرة."
+   - "Ich wohne in Ägypten." → "أنا أسكن في مصر."
+   - "Ich lerne Spanisch." → "أنا أتعلم الإسبانية."
+   - "Ich lerne Deutsch." → "أنا أتعلم الألمانية."
+   - "Ich lerne Arabisch." → "أنا أتعلم العربية."
+   - "Ich arbeite." → "أنا أعمل."
+   - "Ich heiße Ahmed." → "اسمي أحمد."
+   - "Ich bin 30 Jahre alt." → "عمري 30 سنة."
+   - "Ich bin Ingenieur." → "أنا مهندس."
+   - "Ich bin Betriebsleiter in einem Online-Shop." → "أنا مدير تشغيل في متجر إلكتروني."
 
-    const prompt = buildGeminiPrompt({ scenario, episodeTitle, episodeContext, targetWords, messages, userMessage: cleanMsg });
-    let replyObj;
+الجملة:
+${text}`;
 
-    if (ai) {
-        try {
-            const response = await Promise.race([
-                ai.models.generateContent({ model: MODEL, contents: prompt, config: { responseMimeType: "application/json" } }),
-                new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 14000))
-            ]);
-            const raw = String(response?.text || "").trim();
-            const match = raw.match(/\{[\s\S]*\}/);
-            const parsed = JSON.parse(match ? match[0] : raw);
+        const response = await Promise.race([
+            ai.models.generateContent({ model: MODEL, contents: prompt }),
+            new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 15000))
+        ]);
 
-            const germanReply = typeof parsed.germanReply === "string" && parsed.germanReply.trim() ? parsed.germanReply.trim() : "Kannst du das bitte noch einmal sagen?";
-            replyObj = {
-                feedbackAr: typeof parsed.feedbackAr === "string" && parsed.feedbackAr.trim() ? parsed.feedbackAr.trim() : "عاش يا صاحبي، كمل كلامك! 🔥",
-                germanReply,
-                germanTranslation: typeof parsed.germanTranslation === "string" && parsed.germanTranslation.trim() ? parsed.germanTranslation.trim() : fallbackTranslate(germanReply, "de-to-ar"),
-                nextHint: typeof parsed.nextHint === "string" ? parsed.nextHint.trim() : ""
-            };
-        } catch (_err) {
-            replyObj = fallbackReply(cleanMsg, scenario);
-        }
-    } else {
-        replyObj = fallbackReply(cleanMsg, scenario);
+        const out = String(response?.text || "").trim();
+        if (out) return res.json({ ok: true, translation: out });
+        return res.status(500).json({ error: "فشل الترجمة." });
+    } catch (err) {
+        return res.status(500).json({ error: `فشل الترجمة: ${err.message || err}` });
     }
-
-    const audio = await synthesizeGermanEdgeTts(replyObj.germanReply, 1.12, "auto");
-    return res.json({ ...replyObj, ...audio });
 });
-
 // ============================================================================
 // [07] SESSION GENERATION & TRANSLATION (NEW)
 // ============================================================================
