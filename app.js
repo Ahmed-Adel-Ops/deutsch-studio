@@ -1183,33 +1183,101 @@ function localQuickTranslate(text, direction = "de-to-ar") {
     return cleanPhrase;
 }
 
-async function translateTextApi(text, direction = "de-to-ar") {
-    const clean = String(text || "").trim();
-    if (!clean) return "";
+// ✅ /api/translate — Gemini فقط (prompt محسّن — أمثلة + قواعد للأسماء)
+app.post("/api/translate", async (req, res) => {
+    const text = String(req.body?.text || "").trim();
+    const direction = req.body?.direction === "ar-to-de" ? "ar-to-de" : "de-to-ar";
+    if (!text) return res.status(400).json({ error: "النص مطلوب." });
+
+    if (!ai) {
+        return res.status(500).json({ error: "Gemini API غير مهيأ." });
+    }
+
     try {
-        const resp = await fetch(`${API_BASE}/api/translate`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ text: clean, direction })
-        });
-        if (resp.ok) {
-            const data = await resp.json();
-            const out = String(data?.translation || "").trim();
-            const uselessPatterns = [
-                "غير متاحة",
-                "unavailable",
-                "ترجمة مباشرة للنص الألماني",
-                "ترجمة مباشرة للنص العربي",
-                "ترجمة الجملة:"
-            ];
-            const isUseless = !out || uselessPatterns.some((p) => out.includes(p));
-            if (!isUseless) {
-                return out;
-            }
+        const prompt = direction === "ar-to-de"
+            ? `أنت مترجم محترف. ترجم الجملة العربية التالية إلى الألمانية الصحيحة (مستوى A1/A2).
+
+⚠️ قواعد صارمة:
+1. أعد الترجمة فقط — بدون شرح أو علامات اقتباس.
+2. اللغات:
+   - العربية = Arabisch
+   - الألمانية = Deutsch
+   - الإنجليزية = Englisch
+   - الفرنسية = Französisch
+   - الإسبانية = Spanisch
+   - الإيطالية = Italienisch
+   - التركية = Türkisch
+3. الأسماء الصحيحة:
+   - القاهرة = Kairo
+   - مصر = Ägypten
+   - ألمانيا = Deutschland
+   - برلين = Berlin
+   - الإسكندرية = Alexandria
+   - الرياض = Riad
+   - جدة = Dschidda
+4. أمثلة (مهمة جداً):
+   - "أنا أسكن في القاهرة" → "Ich wohne in Kairo."
+   - "أنا أسكن في مصر" → "Ich wohne in Ägypten."
+   - "أنا أتعلم الإسبانية" → "Ich lerne Spanisch."
+   - "أنا أتعلم الألمانية" → "Ich lerne Deutsch."
+   - "أنا أتعلم العربية" → "Ich lerne Arabisch."
+   - "أنا أعمل" → "Ich arbeite."
+   - "اسمي أحمد" → "Ich heiße Ahmed."
+   - "عمري 30 سنة" → "Ich bin 30 Jahre alt."
+   - "أنا مهندس" → "Ich bin Ingenieur."
+   - "أنا مدير تشغيل في متجر إلكتروني" → "Ich bin Betriebsleiter in einem Online-Shop."
+
+الجملة:
+${text}`
+            : `أنت مترجم محترف. ترجم الجملة الألمانية التالية إلى العربية الصحيحة.
+
+⚠️ قواعد صارمة:
+1. أعد الترجمة فقط — بدون شرح أو علامات اقتباس.
+2. الأسماء الصحيحة:
+   - Ägypten = مصر (مش القاهرة)
+   - Kairo = القاهرة
+   - Deutschland = ألمانيا
+   - Berlin = برلين
+   - Alexandria = الإسكندرية
+   - Riad = الرياض
+   - Dschidda = جدة
+3. اللغات:
+   - Arabisch = العربية
+   - Deutsch = الألمانية
+   - Englisch = الإنجليزية
+   - Französisch = الفرنسية
+   - Spanisch = الإسبانية
+   - Italienisch = الإيطالية
+   - Türkisch = التركية
+4. أمثلة (مهمة جداً):
+   - "Ich wohne in Kairo." → "أنا أسكن في القاهرة."
+   - "Ich wohne in Ägypten." → "أنا أسكن في مصر."
+   - "Ich lerne Spanisch." → "أنا أتعلم الإسبانية."
+   - "Ich lerne Deutsch." → "أنا أتعلم الألمانية."
+   - "Ich lerne Arabisch." → "أنا أتعلم العربية."
+   - "Ich arbeite." → "أنا أعمل."
+   - "Ich heiße Ahmed." → "اسمي أحمد."
+   - "Ich bin 30 Jahre alt." → "عمري 30 سنة."
+   - "Ich bin Ingenieur." → "أنا مهندس."
+   - "Ich bin Betriebsleiter in einem Online-Shop." → "أنا مدير تشغيل في متجر إلكتروني."
+
+الجملة:
+${text}`;
+
+        const response = await Promise.race([
+            ai.models.generateContent({ model: MODEL, contents: prompt }),
+            new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 15000))
+        ]);
+
+        const out = String(response?.text || "").trim();
+        if (out) {
+            return res.json({ ok: true, translation: out });
         }
-    } catch (_) { }
-    return localQuickTranslate(clean, direction);
-}
+        return res.status(500).json({ error: "فشل الترجمة." });
+    } catch (err) {
+        return res.status(500).json({ error: `فشل الترجمة: ${err.message || err}` });
+    }
+});
 // ============================================================================
 // [05] SINGLE-WORD ISOLATION, CLICK POPOVER, SMART CLASSIFICATION & SINGLE-PAGE PDF
 // ============================================================================
@@ -6462,13 +6530,15 @@ function saveCustomSessions(list) {
     try { localStorage.setItem("deutsch_studio_custom_sessions_v1", JSON.stringify(customSessionsCache)); } catch (_) { }
 }
 
-// ✅ دمج الجلسات (رسمية + مخصصة)
+// ✅ دمج الجلسات (رسمية + مخصصة) — مرتبة حسب order
 async function loadAllSessions() {
     const official = await loadSessionsData();
     const custom = loadCustomSessions();
-    return [...official, ...custom];
+    const all = [...official, ...custom];
+    // ✅ ترتيب حسب order (لو موجود) — الافتراضي: 0
+    all.sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+    return all;
 }
-
 function getCurrentCefrLevel() {
     const data = loadRoadmapData();
     return CEFR_LEVELS[Math.min(data.currentLevelIndex, CEFR_LEVELS.length - 1)];
@@ -6786,8 +6856,9 @@ async function getOrCreateCurrentSession() {
     const sessionsList = await loadAllSessions();
     if (!sessionsList.length) return null;
 
-    const sessionIndex = Math.max(0, data.sessionsToday || 0);
-    const content = sessionsList[Math.min(sessionIndex, sessionsList.length - 1)] || sessionsList[0];
+    // ✅ sessionIndex — بناءً على عدد الجلسات المكتملة (مش اليومية)
+    const completedCount = Array.isArray(data.sessionsHistory) ? data.sessionsHistory.length : 0;
+    const sessionIndex = Math.max(0, completedCount);
 
     currentSessionState = {
         sessionNumber: data.sessionsToday + 1,
