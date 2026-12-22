@@ -6744,29 +6744,31 @@ function clearActiveSessionTest() {
     try { localStorage.removeItem("deutsch_studio_active_test_v1"); } catch (_) { }
 }
 
-// ✅ إنشاء/استرجاع الجلسة
 async function getOrCreateCurrentSession() {
     const data = loadSessionData();
     if (data.sessionsToday >= data.maxSessionsPerDay) return null;
     if (currentSessionState) return currentSessionState;
 
     const saved = loadCurrentSessionState();
-    if (saved) {
+    if (saved && saved.content) {
         currentSessionState = saved;
         return currentSessionState;
     }
 
     const sessionsList = await loadAllSessions();
-    if (!sessionsList.length) return null;
+    if (!sessionsList || !sessionsList.length) return null;
 
-    // ✅ sessionIndex — بناءً على عدد الجلسات المكتملة (مش اليومية)
+    // ✅ الترتيب بناءً على عدد الجلسات المكتملة (مش اليوم)
     const completedCount = Array.isArray(data.sessionsHistory) ? data.sessionsHistory.length : 0;
     const sessionIndex = Math.max(0, completedCount);
+    const content = sessionsList[Math.min(sessionIndex, sessionsList.length - 1)] || sessionsList[0];
+
+    if (!content) return null;
 
     currentSessionState = {
-        sessionNumber: data.sessionsToday + 1,
+        sessionNumber: completedCount + 1,
         sessionIndex,
-        content,
+        content, // ✅ دي اللي كانت بتعمل الخطأ لأنها مش موجودة
         currentStep: "scene",
         completedSteps: [],
         skippedItems: [],
@@ -6777,7 +6779,6 @@ async function getOrCreateCurrentSession() {
     saveCurrentSessionState();
     return currentSessionState;
 }
-
 function renderSessionView() {
     const wrap = $("session-view-wrap");
     if (!wrap) return;
@@ -8595,4 +8596,53 @@ function createSessionQuizController({ containerId, sessionId, rawQuestions, onF
     }
 
     render();
+}
+// ============================================================================
+// [18] SESSION BUILDER SAVE & DELETE (FINAL FIX)
+// ============================================================================
+
+function saveSessionBuilderDraft() {
+    const draft = getSessionBuilderDraft();
+    const st = $("sb-status");
+
+    if (!draft || !draft.generated) {
+        if (st) { st.textContent = "⚠️ لازم تولّد الجلسة الأول (اضغط 🤖 ولّد المحتوى)."; st.style.color = "#fca5a5"; }
+        return;
+    }
+
+    const hasContent = (draft.dialogue && draft.dialogue.length) || (draft.words && draft.words.length) || (draft.verbs && draft.verbs.length) || (draft.sentences && draft.sentences.length);
+    if (!hasContent) {
+        if (st) { st.textContent = "⚠️ الجلسة فاضية — لازم يكون فيها محتوى."; st.style.color = "#fca5a5"; }
+        return;
+    }
+
+    // ✅ ترتيب الجلسة (بعد الجلسات الرسمية)
+    if (!draft.order) {
+        const officialCount = (sessionsCache || []).length;
+        const customList = loadCustomSessions();
+        draft.order = officialCount + customList.length + 1;
+    }
+
+    // ✅ حفظ في localStorage
+    const list = loadCustomSessions();
+    const existingIdx = list.findIndex((s) => s.id === draft.id);
+    if (existingIdx >= 0) list[existingIdx] = draft;
+    else list.push(draft);
+
+    saveCustomSessions(list);
+    customSessionsCache = list;
+
+    // ✅ إضافة الجلسة لـ sessionsCache عشان تظهر في "جلسة اليوم"
+    if (!sessionsCache) sessionsCache = [];
+    const existsInCache = sessionsCache.some((s) => s.id === draft.id);
+    if (!existsInCache) {
+        sessionsCache.push(draft);
+    }
+    sessionsCache.sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+
+    if (st) {
+        st.textContent = `✅ تم حفظ الجلسة بنجاح! (ترتيب #${draft.order}) — هتلاقيها في "جلسة اليوم".`;
+        st.style.color = "#34d399";
+    }
+    console.log("[SessionBuilder] Saved:", draft.id, "order:", draft.order, "total sessions:", sessionsCache.length);
 }
