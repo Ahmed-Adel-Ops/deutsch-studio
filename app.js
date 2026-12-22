@@ -8271,17 +8271,27 @@ async function generateSessionWithAi() {
         if (st) { st.textContent = `❌ فشل التوليد: ${err.message || err}`; st.style.color = "#fca5a5"; }
     }
 }
-
 function saveSessionBuilderDraft() {
     const draft = getSessionBuilderDraft();
-    if (!draft.generated) return;
+    const st = $("sb-status");
+
+    if (!draft || !draft.generated) {
+        if (st) { st.textContent = "⚠️ لازم تولّد الجلسة الأول (اضغط 🤖 ولّد المحتوى)."; st.style.color = "#fca5a5"; }
+        return;
+    }
+
+    const hasContent = (draft.dialogue && draft.dialogue.length) || (draft.words && draft.words.length) || (draft.verbs && draft.verbs.length) || (draft.sentences && draft.sentences.length);
+    if (!hasContent) {
+        if (st) { st.textContent = "⚠️ الجلسة فاضية — لازم يكون فيها محتوى."; st.style.color = "#fca5a5"; }
+        return;
+    }
 
     const list = loadCustomSessions();
     const existingIdx = list.findIndex((s) => s.id === draft.id);
 
-    // ✅ ترتيب الجلسة = عدد الجلسات المحفوظة + 1 (أو الرسمية + 1)
+    // ✅ ترتيب الجلسة = بعد الرسمية + المخصصة
     if (!draft.order) {
-        const officialCount = (sessionsCache || []).length;
+        const officialCount = (sessionsCache || []).length || 1;
         draft.order = officialCount + list.length + 1;
     }
 
@@ -8292,28 +8302,16 @@ function saveSessionBuilderDraft() {
     }
 
     saveCustomSessions(list);
-    // ✅ مسح الكاش عشان loadAllSessions يجيب الجلسة الجديدة
-    customSessionsCache = null;
+    customSessionsCache = list;
 
-    const st = $("sb-status");
+    // ✅ مش هنصفر sessionsCache — عشان الجلسات الرسمية تفضل موجودة
+    // ✅ الجلسة الجديدة هتظهر في loadAllSessions (official + custom)
+
     if (st) {
-        st.textContent = `✅ تم حفظ الجلسة! (ترتيب #${draft.order}) — هتظهر في الجلسة اليومية.`;
+        st.textContent = `✅ تم حفظ الجلسة بنجاح! (ترتيب #${draft.order}) — كل الجلسات محفوظة.`;
         st.style.color = "#34d399";
     }
-}
-function exportSessionBuilderDraft() {
-    const draft = getSessionBuilderDraft();
-    if (!draft.generated) return;
-    const wrapper = { sessions: [draft] };
-    const blob = new Blob([JSON.stringify(wrapper, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `session-${draft.id}.json`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    const st = $("sb-status");
-    if (st) { st.textContent = "📤 تم تصدير JSON — أضفه في sessions.json"; st.style.color = "#fde68a"; }
+    console.log("[SessionBuilder] Saved:", draft.id, "order:", draft.order, "total custom:", list.length);
 }
 // ============================================================================
 // SESSION QUIZ UPGRADE: PERSISTENCE, SHUFFLE, TTS & TYPING + CHAR BAR
