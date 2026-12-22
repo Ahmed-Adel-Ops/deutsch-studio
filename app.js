@@ -6435,7 +6435,6 @@ function saveCustomSessions(list) {
     try { localStorage.setItem("deutsch_studio_custom_sessions_v1", JSON.stringify(customSessionsCache)); } catch (_) { }
 }
 
-// ✅ دمج الجلسات (رسمية + مخصصة) — مرتبة حسب order
 async function loadAllSessions() {
     const official = await loadSessionsData();
     const custom = loadCustomSessions();
@@ -6443,8 +6442,7 @@ async function loadAllSessions() {
     // ✅ ترتيب حسب order (لو موجود) — الافتراضي: 0
     all.sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
     return all;
-}
-function getCurrentCefrLevel() {
+} function getCurrentCefrLevel() {
     const data = loadRoadmapData();
     return CEFR_LEVELS[Math.min(data.currentLevelIndex, CEFR_LEVELS.length - 1)];
 }
@@ -8089,6 +8087,7 @@ function renderSessionBuilderDraftSections(draft) {
       <div style="padding:10px;border-radius:10px;background:rgba(2,6,23,0.6);border:1px solid rgba(148,163,184,0.15);display:flex;flex-direction:column;gap:6px;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
           <strong style="color:#c4b5fd;font-size:12px;">سطر ${idx + 1} — ${escapeHtml(l.speaker || "")}</strong>
+          <button type="button" class="sb-del-dialogue-btn" data-di="${idx}" style="padding:3px 8px;border-radius:6px;border:1px solid rgba(248,113,113,0.5);background:rgba(127,29,29,0.25);color:#fca5a5;font-size:11px;font-weight:700;cursor:pointer;">✕ حذف</button>
         </div>
         <input type="text" class="sb-edit-dialogue-de" data-di="${idx}" dir="ltr" value="${escapeHtml(l.de || "")}" style="width:100%;padding:6px 10px;border-radius:8px;background:#0f172a;color:#38bdf8;border:1px solid rgba(148,163,184,0.3);font-weight:700;" />
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
@@ -8102,6 +8101,7 @@ function renderSessionBuilderDraftSections(draft) {
         <input type="text" class="sb-edit-word-article" data-wi="${idx}" value="${escapeHtml(w.article || "der")}" style="width:60px;padding:5px 8px;border-radius:6px;background:#0f172a;color:#60a5fa;border:1px solid rgba(148,163,184,0.3);" />
         <input type="text" class="sb-edit-word-word" data-wi="${idx}" dir="ltr" value="${escapeHtml(w.word || "")}" style="flex:1;min-width:100px;padding:5px 8px;border-radius:6px;background:#0f172a;color:#38bdf8;border:1px solid rgba(148,163,184,0.3);font-weight:700;" />
         <input type="text" class="sb-edit-word-meaning" data-wi="${idx}" value="${escapeHtml(w.meaning || "")}" placeholder="المعنى" style="flex:1;min-width:120px;padding:5px 8px;border-radius:6px;background:#0f172a;color:#fbbf24;border:1px solid rgba(148,163,184,0.3);" />
+        <button type="button" class="sb-del-word-btn" data-wi="${idx}" style="padding:5px 10px;border-radius:6px;border:1px solid rgba(248,113,113,0.5);background:rgba(127,29,29,0.25);color:#fca5a5;font-size:11px;font-weight:700;cursor:pointer;">✕</button>
       </div>`).join("");
 
     const verbsHtml = (draft.verbs || []).map((v, idx) => `
@@ -8109,14 +8109,18 @@ function renderSessionBuilderDraftSections(draft) {
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
           <input type="text" class="sb-edit-verb-inf" data-vi="${idx}" dir="ltr" value="${escapeHtml(v.infinitive || "")}" style="flex:1;min-width:120px;padding:5px 8px;border-radius:6px;background:#0f172a;color:#fbbf24;border:1px solid rgba(148,163,184,0.3);font-weight:700;" />
           <input type="text" class="sb-edit-verb-meaning" data-vi="${idx}" value="${escapeHtml(v.meaning || "")}" placeholder="المعنى" style="flex:1;min-width:120px;padding:5px 8px;border-radius:6px;background:#0f172a;color:#cbd5e1;border:1px solid rgba(148,163,184,0.3);" />
+          <button type="button" class="sb-del-verb-btn" data-vi="${idx}" style="padding:5px 10px;border-radius:6px;border:1px solid rgba(248,113,113,0.5);background:rgba(127,29,29,0.25);color:#fca5a5;font-size:11px;font-weight:700;cursor:pointer;">✕</button>
         </div>
         <div style="margin-top:4px;font-size:11px;color:#94a3b8;" dir="ltr">${Object.entries(v.forms || {}).map(([p, f]) => `${p}: ${f}`).join(" | ")}</div>
       </div>`).join("");
 
     const sentencesHtml = (draft.sentences || []).map((s, idx) => `
       <div style="padding:8px 10px;border-radius:8px;background:rgba(2,6,23,0.6);border:1px solid rgba(148,163,184,0.15);">
-        <input type="text" class="sb-edit-sent-de" data-si="${idx}" dir="ltr" value="${escapeHtml(s.de || "")}" style="width:100%;padding:5px 8px;border-radius:6px;background:#0f172a;color:#34d399;border:1px solid rgba(148,163,184,0.3);font-weight:700;" />
-        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:4px;">
+          <input type="text" class="sb-edit-sent-de" data-si="${idx}" dir="ltr" value="${escapeHtml(s.de || "")}" style="flex:1;min-width:180px;padding:5px 8px;border-radius:6px;background:#0f172a;color:#34d399;border:1px solid rgba(148,163,184,0.3);font-weight:700;" />
+          <button type="button" class="sb-del-sent-btn" data-si="${idx}" style="padding:5px 10px;border-radius:6px;border:1px solid rgba(248,113,113,0.5);background:rgba(127,29,29,0.25);color:#fca5a5;font-size:11px;font-weight:700;cursor:pointer;">✕</button>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
           <input type="text" class="sb-edit-sent-ar" data-si="${idx}" value="${escapeHtml(s.ar || "")}" placeholder="الترجمة" style="flex:1;min-width:180px;padding:5px 8px;border-radius:6px;background:#0f172a;color:#cbd5e1;border:1px solid rgba(148,163,184,0.3);" />
           <button type="button" class="sb-translate-btn" data-type="sentence" data-idx="${idx}" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(56,189,248,0.5);background:rgba(14,165,233,0.18);color:#bae6fd;font-size:11px;font-weight:700;cursor:pointer;">🔄 ترجمة</button>
         </div>
@@ -8124,7 +8128,7 @@ function renderSessionBuilderDraftSections(draft) {
 
     return `
     <div style="padding:14px;border-radius:12px;background:rgba(52,211,153,0.08);border:1px solid rgba(52,211,153,0.4);">
-      <strong style="color:#34d399;font-size:14px;">✅ تم التوليد — عدّل ما تشاء</strong>
+      <strong style="color:#34d399;font-size:14px;">✅ تم التوليد — عدّل أو احذف ما تشاء قبل الحفظ</strong>
     </div>
 
     <div style="padding:12px;border-radius:12px;background:rgba(167,139,250,0.08);border:1px solid rgba(167,139,250,0.3);display:flex;flex-direction:column;gap:8px;">
@@ -8147,7 +8151,6 @@ function renderSessionBuilderDraftSections(draft) {
       <div style="display:flex;flex-direction:column;gap:6px;">${sentencesHtml || "<p style='color:#94a3b8;font-size:12px;'>لا توجد جمل</p>"}</div>
     </div>`;
 }
-
 function bindSessionBuilderEvents() {
     $("sb-generate-btn")?.addEventListener("click", generateSessionWithAi);
     $("sb-reset-btn")?.addEventListener("click", () => { resetSessionBuilderDraft(); renderSessionBuilderView(); });
@@ -8155,6 +8158,7 @@ function bindSessionBuilderEvents() {
     $("sb-export-btn")?.addEventListener("click", exportSessionBuilderDraft);
     $("sb-back-btn")?.addEventListener("click", () => { if (typeof showView === "function") showView("view-home"); });
 
+    // ✅ تعديل الحوار
     document.querySelectorAll(".sb-edit-dialogue-de").forEach((inp) => inp.addEventListener("input", () => { const i = Number(inp.getAttribute("data-di")); const d = getSessionBuilderDraft(); if (d.dialogue[i]) d.dialogue[i].de = inp.value; }));
     document.querySelectorAll(".sb-edit-dialogue-ar").forEach((inp) => inp.addEventListener("input", () => { const i = Number(inp.getAttribute("data-di")); const d = getSessionBuilderDraft(); if (d.dialogue[i]) d.dialogue[i].ar = inp.value; }));
     document.querySelectorAll(".sb-edit-word-article").forEach((inp) => inp.addEventListener("input", () => { const i = Number(inp.getAttribute("data-wi")); const d = getSessionBuilderDraft(); if (d.words[i]) d.words[i].article = inp.value; }));
@@ -8165,6 +8169,43 @@ function bindSessionBuilderEvents() {
     document.querySelectorAll(".sb-edit-sent-de").forEach((inp) => inp.addEventListener("input", () => { const i = Number(inp.getAttribute("data-si")); const d = getSessionBuilderDraft(); if (d.sentences[i]) d.sentences[i].de = inp.value; }));
     document.querySelectorAll(".sb-edit-sent-ar").forEach((inp) => inp.addEventListener("input", () => { const i = Number(inp.getAttribute("data-si")); const d = getSessionBuilderDraft(); if (d.sentences[i]) d.sentences[i].ar = inp.value; }));
 
+    // ✅ حذف الحوار
+    document.querySelectorAll(".sb-del-dialogue-btn").forEach((btn) => btn.addEventListener("click", () => {
+        const idx = Number(btn.getAttribute("data-di"));
+        const d = getSessionBuilderDraft();
+        if (!d.dialogue) return;
+        d.dialogue.splice(idx, 1);
+        renderSessionBuilderView();
+    }));
+
+    // ✅ حذف الكلمات
+    document.querySelectorAll(".sb-del-word-btn").forEach((btn) => btn.addEventListener("click", () => {
+        const idx = Number(btn.getAttribute("data-wi"));
+        const d = getSessionBuilderDraft();
+        if (!d.words) return;
+        d.words.splice(idx, 1);
+        renderSessionBuilderView();
+    }));
+
+    // ✅ حذف الأفعال
+    document.querySelectorAll(".sb-del-verb-btn").forEach((btn) => btn.addEventListener("click", () => {
+        const idx = Number(btn.getAttribute("data-vi"));
+        const d = getSessionBuilderDraft();
+        if (!d.verbs) return;
+        d.verbs.splice(idx, 1);
+        renderSessionBuilderView();
+    }));
+
+    // ✅ حذف الجمل
+    document.querySelectorAll(".sb-del-sent-btn").forEach((btn) => btn.addEventListener("click", () => {
+        const idx = Number(btn.getAttribute("data-si"));
+        const d = getSessionBuilderDraft();
+        if (!d.sentences) return;
+        d.sentences.splice(idx, 1);
+        renderSessionBuilderView();
+    }));
+
+    // ✅ الترجمة
     document.querySelectorAll(".sb-translate-btn").forEach((btn) => btn.addEventListener("click", async () => {
         const type = btn.getAttribute("data-type");
         const idx = Number(btn.getAttribute("data-idx"));
@@ -8188,7 +8229,6 @@ function bindSessionBuilderEvents() {
         btn.textContent = "🔄 ترجمة"; btn.disabled = false;
     }));
 }
-
 async function generateSessionWithAi() {
     const topic = ($("sb-topic-input")?.value || "").trim();
     if (!topic) {
@@ -8234,15 +8274,32 @@ async function generateSessionWithAi() {
 function saveSessionBuilderDraft() {
     const draft = getSessionBuilderDraft();
     if (!draft.generated) return;
+
     const list = loadCustomSessions();
     const existingIdx = list.findIndex((s) => s.id === draft.id);
-    if (existingIdx >= 0) list[existingIdx] = draft;
-    else list.push(draft);
-    saveCustomSessions(list);
-    const st = $("sb-status");
-    if (st) { st.textContent = "✅ تم حفظ الجلسة! كمّل — الجلسة هتظهر في الجلسة اليومية التالية."; st.style.color = "#34d399"; }
-}
 
+    // ✅ ترتيب الجلسة = عدد الجلسات المحفوظة + 1 (أو الرسمية + 1)
+    if (!draft.order) {
+        const officialCount = (sessionsCache || []).length;
+        draft.order = officialCount + list.length + 1;
+    }
+
+    if (existingIdx >= 0) {
+        list[existingIdx] = draft;
+    } else {
+        list.push(draft);
+    }
+
+    saveCustomSessions(list);
+    // ✅ مسح الكاش عشان loadAllSessions يجيب الجلسة الجديدة
+    customSessionsCache = null;
+
+    const st = $("sb-status");
+    if (st) {
+        st.textContent = `✅ تم حفظ الجلسة! (ترتيب #${draft.order}) — هتظهر في الجلسة اليومية.`;
+        st.style.color = "#34d399";
+    }
+}
 function exportSessionBuilderDraft() {
     const draft = getSessionBuilderDraft();
     if (!draft.generated) return;
