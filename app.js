@@ -5385,8 +5385,115 @@ function renderBrainDiagram() {
       </div>
     </div>`;
 }
+function detectArticleByEnding(word) {
+    const clean = String(word || "").trim().toLowerCase().replace(/^(der|die|das)\s+/, "");
+    const guessed = getArticleGuess(clean);
+    if (guessed) return guessed;
 
+    if (/(ung|heit|keit|schaft|tät|ion|ei|ie|ik|ur)$/.test(clean)) return "die";
+    if (/(chen|lein|ment|um|ma)$/.test(clean)) return "das";
+    if (/(ling|ismus|or|er)$/.test(clean)) return "der";
+    if (clean.endsWith("e")) return "die";
+    return "der";
+}
+
+let vaultWordTimer = null;
+let lastVaultNotice = "";
+
+function ensureVaultAddForm() {
+    const vaultView = $("view-vault");
+    if (!vaultView || $("vault-add-form")) return;
+
+    const form = document.createElement("div");
+    form.id = "vault-add-form";
+    form.style.cssText = "margin:14px 0;padding:14px;border-radius:14px;background:rgba(15,23,42,0.85);border:1px solid rgba(251,191,36,0.35);display:flex;gap:8px;flex-wrap:wrap;align-items:center;";
+    form.innerHTML = `
+      <input id="vault-word-input" type="text" placeholder="اكتب الكلمة الألمانية، مثال: Tisch" dir="ltr"
+        style="flex:1;min-width:180px;padding:9px 12px;border-radius:9px;background:#0f172a;color:#f8fafc;border:1px solid rgba(148,163,184,0.35);" />
+      <select id="vault-article-select"
+        style="padding:9px 12px;border-radius:9px;background:#0f172a;color:#fbbf24;border:1px solid rgba(251,191,36,0.45);font-weight:800;">
+        <option value="der">der (مذكر)</option>
+        <option value="die">die (مؤنث)</option>
+        <option value="das">das (محايد)</option>
+      </select>
+      <input id="vault-meaning-input" type="text" placeholder="المعنى بالعربي (هيتملى لوحده)"
+        style="flex:1;min-width:180px;padding:9px 12px;border-radius:9px;background:#0f172a;color:#f8fafc;border:1px solid rgba(148,163,184,0.35);" />
+      <button id="vault-add-btn" type="button"
+        style="padding:9px 18px;border-radius:9px;border:1px solid rgba(52,211,153,0.55);background:rgba(16,185,129,0.25);color:#a7f3d0;font-weight:800;cursor:pointer;">
+        + إضافة للخزان
+      </button>
+      <span id="vault-add-status" style="width:100%;font-size:12px;color:#fbbf24;font-weight:700;"></span>
+    `;
+
+    const quizBox = $("vault-quiz-box");
+    if (quizBox) quizBox.insertAdjacentElement("beforebegin", form);
+    else vaultView.querySelector(".panel")?.appendChild(form);
+
+    const wordInput = $("vault-word-input");
+    const articleSelect = $("vault-article-select");
+    const meaningInput = $("vault-meaning-input");
+    const status = $("vault-add-status");
+
+    const fillWordInfo = async () => {
+        const raw = wordInput.value.trim();
+        if (!raw) return;
+
+        const parts = raw.split(/\s+/);
+        const hasArticle = ["der", "die", "das"].includes(parts[0].toLowerCase());
+        const clean = hasArticle ? parts.slice(1).join(" ") : raw;
+        if (!clean) return;
+
+        articleSelect.value = hasArticle ? parts[0].toLowerCase() : detectArticleByEnding(clean);
+
+        const existing = state.vault.find((v) => {
+            const vw = String(v.word || "").trim().toLowerCase().replace(/^(der|die|das)\s+/, "");
+            return vw === clean.toLowerCase();
+        });
+
+        if (existing) {
+            status.textContent = `⚠️ الكلمة "${clean}" موجودة في الخزان قبل كده (${existing.article || articleSelect.value})، مش هتتضاف تاني.`;
+            meaningInput.value = existing.meaning || "";
+            return;
+        }
+
+        status.textContent = `الأداة المتوقعة: ${articleSelect.value} — لو غلط عدّلها قبل الإضافة.`;
+
+        const localMeaning = lookupArabicMeaning(clean);
+        if (localMeaning) {
+            meaningInput.value = localMeaning;
+            return;
+        }
+
+        meaningInput.placeholder = "جاري ترجمة الكلمة...";
+        const translated = await translateTextApi(clean, "de-to-ar");
+        if (translated && !translated.includes("ترجمة مباشرة")) {
+            meaningInput.value = translated;
+        }
+        meaningInput.placeholder = "المعنى بالعربي (هيتملى لوحده)";
+    };
+
+    wordInput.addEventListener("input", () => {
+        clearTimeout(vaultWordTimer);
+        vaultWordTimer = setTimeout(fillWordInfo, 700);
+    });
+    wordInput.addEventListener("blur", fillWordInfo);
+
+    $("vault-add-btn").addEventListener("click", async () => {
+        await fillWordInfo();
+        const raw = wordInput.value.trim();
+        if (!raw) return;
+
+        const added = addToVault(raw, articleSelect.value, meaningInput.value.trim());
+        if (added) {
+            status.textContent = `✅ اتضافت "${raw}" في قسم ${articleSelect.value}.`;
+            wordInput.value = "";
+            meaningInput.value = "";
+            renderVault();
+        }
+    });
+}
 function renderVault() {
+    ensureVaultAddForm();
     renderVaultQuiz();
     renderBrainDiagram();
     const grid = $("vault-grid");
