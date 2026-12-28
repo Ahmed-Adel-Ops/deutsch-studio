@@ -31,11 +31,7 @@ const ai = apiKey ? new GoogleGenAI({ apiKey }) : null;
 
 const GERMAN_VOICES = [
     "de-DE-FlorianMultilingualNeural",
-    "de-DE-KillianNeural",
-    "de-DE-ConradNeural",
-    "de-DE-KatjaNeural",
-    "de-DE-AmalaNeural"
-
+    "de-DE-SeraphinaMultilingualNeural"
 ].filter(Boolean);
 
 const PYTHON_BINS = [
@@ -163,10 +159,9 @@ function fallbackTranslate(text = "", direction = "de-to-ar") {
 // ============================================================================
 // [04] GERMAN EDGE-TTS SYNTHESIS & CACHE
 // ============================================================================
-function pickVoiceList(genderPref = "auto") {
-    if (genderPref === "male") return ["de-DE-FlorianMultilingualNeural", "de-DE-KillianNeural", "de-DE-ConradNeural"];
-    if (genderPref === "female") return ["de-DE-KatjaNeural", "de-DE-AmalaNeural", ...GERMAN_VOICES];
-    return GERMAN_VOICES;
+function pickVoiceList(genderPref = "male") {
+    if (genderPref === "female") return ["de-DE-SeraphinaMultilingualNeural"];
+    return ["de-DE-FlorianMultilingualNeural"];
 }
 
 async function synthesizeGermanEdgeTts(text, speedRate = 1.12, voiceGender = "auto") {

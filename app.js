@@ -3003,11 +3003,8 @@ function ensureReadingControls() {
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <label style="font-size:12px;color:#cbd5e1;">الصوت:</label>
           <select id="read-voice-select" style="padding:5px 9px;border-radius:8px;background:#0f172a;color:#f8fafc;border:1px solid rgba(148,163,184,0.3);">
-            <option value="auto">تلقائي</option>
-            <option value="female">ست (صوت نسائي)</option>
-            <option value="male">راجل (صوت رجالي)</option>
-            <option value="calm">نبرة هادئة / راحة</option>
-            <option value="energetic">نبرة واضحة / سريعة</option>
+           <option value="female">🎙️ راوية هادئة (Seraphina)</option>
+<option value="male">🎙️ راوي هادئ (Florian)</option>
           </select>
           <label style="font-size:12px;color:#cbd5e1;">السرعة:</label>
           <select id="read-speed-select" style="padding:5px 9px;border-radius:8px;background:#0f172a;color:#f8fafc;border:1px solid rgba(148,163,184,0.3);">
@@ -3091,20 +3088,9 @@ function getCurrentReadingItem() {
 }
 
 function getEffectiveVoiceAndRate() {
-    const voiceMode = state.readerVoiceGender || "auto";
-    let rate = Number(state.readerSpeed || 1);
-    let voiceGender = "auto";
-
-    if (voiceMode === "female") voiceGender = "female";
-    else if (voiceMode === "male") voiceGender = "male";
-    else if (voiceMode === "calm") {
-        voiceGender = "female";
-        rate = Math.min(rate, 0.82);
-    } else if (voiceMode === "energetic") {
-        voiceGender = "male";
-        rate = Math.max(rate, 1.25);
-    }
-
+    const voiceMode = state.readerVoiceGender || "male";
+    const rate = Number(state.readerSpeed || 1);
+    const voiceGender = voiceMode === "female" ? "female" : "male";
     return { voiceGender, rate };
 }
 
