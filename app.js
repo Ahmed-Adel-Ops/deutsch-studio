@@ -822,6 +822,10 @@ function showView(viewId) {
         el.style.display = active ? "block" : "none";
     });
     if (target === "view-lesson") renderEpisode();
+    if (target === "view-ai" && !coachConversationStarted) {
+        coachConversationStarted = true;
+        startCoachConversation();
+    }
     if (target === "view-reading") renderReading();
     if (target === "view-writing") renderWriting();
     if (target === "view-verbs") renderVerbs();
@@ -5875,7 +5879,7 @@ function buildLearnerProfile() {
         }))
     };
 }
-
+let coachConversationStarted = false;
 async function startCoachConversation() {
     await sendCoachTurn("__START__", { isStart: true });
 }
@@ -6264,9 +6268,9 @@ function setupEvents() {
         state.messages = [];
         saveState();
         if ($("ai-chat-log")) $("ai-chat-log").innerHTML = "";
-        if ($("ai-status")) $("ai-status").textContent = "🔄 تم بدء مشهد جديد";
+
     });
-    if ($("ai-status")) $("ai-status").textContent = "🔄 تم بدء مشهد جديد";
+    if ($("ai-status")) $("ai-status").textContent = "جاهز لما تدخل المحادثة";
     startCoachConversation();
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if ($("ai-mic-btn") && SR) {
