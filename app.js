@@ -1099,7 +1099,7 @@ async function speakGerman(text, rate = 1.12, voiceGender = "auto") {
     try {
         const controller = new AbortController();
         activeTtsAbortController = controller;
-        const timeoutId = setTimeout(() => controller.abort(), 1500);
+        const timeoutId = setTimeout(() => controller.abort(), 20000);
         const res = await fetch(`${API_BASE}/api/tts-de`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },

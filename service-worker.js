@@ -1,4 +1,4 @@
-const CACHE_NAME = "deutsch-studio-v8";
+const CACHE_NAME = "deutsch-studio-v9";
 const CORE_ASSETS = [
     "./",
     "./index.html",
