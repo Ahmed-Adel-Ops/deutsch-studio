@@ -181,8 +181,7 @@ async function synthesizeGermanEdgeTts(text, speedRate = 1.12, voiceGender = "au
     if (ttsCache.has(cacheKey)) return ttsCache.get(cacheKey);
 
     const tmpFile = path.join(os.tmpdir(), `de_voice_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.mp3`);
-    const candidates = workingPythonBin ? [workingPythonBin, ...PYTHON_BINS] : PYTHON_BINS;
-
+    const candidates = ["py"];
     try {
         for (const voice of voiceList) {
             const args = ["-m", "edge_tts", "--voice", voice, `--rate=${rateStr}`, "--pitch=+0Hz", "--text", clean, "--write-media", tmpFile];
