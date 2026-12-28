@@ -3695,6 +3695,7 @@ function ensureGermanCharDashboard() {
 }
 let notebookHideAll = true;
 const notebookRevealed = new Set();
+const notebookDrawings = new Map();
 
 function ensureWritingLayout() {
     const view = $("view-writing");
@@ -3743,6 +3744,11 @@ function openSentenceNotebook() {
     document.body.appendChild(overlay);
 
     const renderNotebook = () => {
+        state.profileSentences.forEach((s, idx) => {
+            const oldCanvas = document.getElementById(`notebook-canvas-${idx}`);
+            if (oldCanvas) notebookDrawings.set(idx, oldCanvas.toDataURL());
+        });
+
         const list = overlay.querySelector("#notebook-list");
         list.innerHTML = state.profileSentences.map((s, idx) => {
             const cleanAr = !s.ar || s.ar.includes("غير متاحة") ? localQuickTranslate(s.de, "de-to-ar") : s.ar;
@@ -3767,6 +3773,13 @@ function openSentenceNotebook() {
 
         state.profileSentences.forEach((s, idx) => {
             attachStylusCanvas(`notebook-canvas-${idx}`, null);
+            const saved = notebookDrawings.get(idx);
+            const canvas = document.getElementById(`notebook-canvas-${idx}`);
+            if (saved && canvas) {
+                const img = new Image();
+                img.onload = () => canvas.getContext("2d")?.drawImage(img, 0, 0);
+                img.src = saved;
+            }
         });
 
         list.querySelectorAll(".notebook-reveal").forEach((b) => {
@@ -3780,7 +3793,9 @@ function openSentenceNotebook() {
 
         list.querySelectorAll(".notebook-clear").forEach((b) => {
             b.addEventListener("click", () => {
-                const canvas = document.getElementById(`notebook-canvas-${b.getAttribute("data-i")}`);
+                const idx = Number(b.getAttribute("data-i"));
+                notebookDrawings.delete(idx);
+                const canvas = document.getElementById(`notebook-canvas-${idx}`);
                 const ctx = canvas?.getContext("2d");
                 if (canvas && ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
             });
