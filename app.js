@@ -3693,8 +3693,122 @@ function ensureGermanCharDashboard() {
         });
     }
 }
+let notebookHideAll = true;
+const notebookRevealed = new Set();
 
+function ensureWritingLayout() {
+    const view = $("view-writing");
+    if (!view) return;
+
+    const panels = view.querySelectorAll(".studio-grid > .panel");
+    if (panels.length >= 2) {
+        panels[0].style.display = "none";
+        panels[1].style.gridColumn = "1 / -1";
+        panels[1].style.maxWidth = "900px";
+        panels[1].style.margin = "0 auto";
+        panels[1].style.width = "100%";
+    }
+
+    if (!$("open-notebook-btn")) {
+        const btn = document.createElement("button");
+        btn.id = "open-notebook-btn";
+        btn.type = "button";
+        btn.textContent = "✍️ افتح كراسة الجمل بالقلم";
+        btn.style.cssText = "width:100%;margin:12px 0;padding:13px;border-radius:12px;border:1px solid rgba(251,191,36,0.55);background:rgba(245,158,11,0.22);color:#fde68a;font-weight:900;font-size:16px;cursor:pointer;";
+        btn.addEventListener("click", openSentenceNotebook);
+        $("prof-list")?.insertAdjacentElement("beforebegin", btn);
+    }
+}
+
+function openSentenceNotebook() {
+    document.getElementById("sentence-notebook")?.remove();
+    notebookHideAll = true;
+    notebookRevealed.clear();
+
+    const overlay = document.createElement("div");
+    overlay.id = "sentence-notebook";
+    overlay.style.cssText = "position:fixed;inset:0;z-index:9995;background:#020617;overflow-y:auto;padding:18px;";
+    overlay.innerHTML = `
+      <div style="max-width:1000px;margin:0 auto;">
+        <div style="position:sticky;top:0;background:#020617;padding:10px 0;z-index:2;display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
+          <h2 style="color:#f8fafc;margin:0;">✍️ كراسة الجمل</h2>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button id="notebook-toggle-all" type="button" style="padding:9px 16px;border-radius:9px;border:1px solid rgba(251,191,36,0.55);background:rgba(245,158,11,0.22);color:#fde68a;font-weight:800;cursor:pointer;">إظهار كل الألماني</button>
+            <button id="notebook-close" type="button" style="padding:9px 16px;border-radius:9px;border:1px solid rgba(248,113,113,0.5);background:rgba(127,29,29,0.3);color:#fca5a5;font-weight:800;cursor:pointer;">إغلاق ✕</button>
+          </div>
+        </div>
+        <div id="notebook-list"></div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+
+    const renderNotebook = () => {
+        const list = overlay.querySelector("#notebook-list");
+        list.innerHTML = state.profileSentences.map((s, idx) => {
+            const cleanAr = !s.ar || s.ar.includes("غير متاحة") ? localQuickTranslate(s.de, "de-to-ar") : s.ar;
+            const shown = !notebookHideAll || notebookRevealed.has(idx);
+            return `
+            <div style="margin:16px 0;padding:16px;border-radius:16px;background:rgba(15,23,42,0.92);border:1px solid rgba(148,163,184,0.25);">
+              <div style="font-size:19px;font-weight:800;color:#f8fafc;margin-bottom:6px;">${idx + 1}. ${escapeHtml(cleanAr)}</div>
+              <div dir="ltr" style="min-height:28px;font-size:18px;font-weight:700;color:${shown ? "#34d399" : "#fbbf24"};margin-bottom:10px;">
+                ${shown ? escapeHtml(s.de) : "✏️ اكتب الترجمة الألمانية بالقلم تحت..."}
+              </div>
+              <canvas id="notebook-canvas-${idx}" width="1100" height="150"
+                style="width:100%;height:120px;border-radius:12px;background:#0f172a;border:1px solid rgba(251,191,36,0.3);touch-action:none;"></canvas>
+              <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+                <button type="button" class="notebook-reveal" data-i="${idx}" style="padding:8px 16px;border-radius:9px;border:1px solid rgba(52,211,153,0.55);background:rgba(16,185,129,0.22);color:#a7f3d0;font-weight:800;cursor:pointer;">
+                  ${shown ? "إخفاء الإجابة" : "إظهار الإجابة"}
+                </button>
+                <button type="button" class="notebook-clear" data-i="${idx}" style="padding:8px 16px;border-radius:9px;border:1px solid rgba(148,163,184,0.4);background:rgba(30,41,59,0.8);color:#cbd5e1;font-weight:700;cursor:pointer;">مسح كتابتي</button>
+                <button type="button" class="notebook-listen" data-i="${idx}" style="padding:8px 16px;border-radius:9px;border:1px solid rgba(56,189,248,0.5);background:rgba(14,165,233,0.18);color:#bae6fd;font-weight:700;cursor:pointer;">🔊 نطق</button>
+              </div>
+            </div>`;
+        }).join("");
+
+        state.profileSentences.forEach((s, idx) => {
+            attachStylusCanvas(`notebook-canvas-${idx}`, null);
+        });
+
+        list.querySelectorAll(".notebook-reveal").forEach((b) => {
+            b.addEventListener("click", () => {
+                const idx = Number(b.getAttribute("data-i"));
+                if (notebookRevealed.has(idx)) notebookRevealed.delete(idx);
+                else notebookRevealed.add(idx);
+                renderNotebook();
+            });
+        });
+
+        list.querySelectorAll(".notebook-clear").forEach((b) => {
+            b.addEventListener("click", () => {
+                const canvas = document.getElementById(`notebook-canvas-${b.getAttribute("data-i")}`);
+                const ctx = canvas?.getContext("2d");
+                if (canvas && ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+            });
+        });
+
+        list.querySelectorAll(".notebook-listen").forEach((b) => {
+            b.addEventListener("click", () => {
+                const s = state.profileSentences[Number(b.getAttribute("data-i"))];
+                if (s) speakGerman(s.de, 1.08, state.readerVoiceGender);
+            });
+        });
+
+        const toggleBtn = overlay.querySelector("#notebook-toggle-all");
+        toggleBtn.textContent = notebookHideAll ? "إظهار كل الألماني" : "إخفاء كل الألماني";
+    };
+
+    overlay.querySelector("#notebook-toggle-all").addEventListener("click", () => {
+        notebookHideAll = !notebookHideAll;
+        if (notebookHideAll) notebookRevealed.clear();
+        renderNotebook();
+    });
+
+    overlay.querySelector("#notebook-close").addEventListener("click", () => overlay.remove());
+
+    renderNotebook();
+}
 function renderWriting() {
+    ensureWritingLayout();
     ensureGermanCharDashboard();
     const ep = EPISODES[state.currentEpisodeIdx] || EPISODES[0];
     if ($("write-targets")) {
