@@ -3886,32 +3886,77 @@ async function translateTextApi(text, direction = "de-to-ar") {
 
 let verbInfoRequestId = 0;
 
+let lastVerbNotice = "";
+
 async function fillVerbInfoFromInput() {
-    const infInput = $("verb-infinitive-input");
+    const infinitiveInput = $("verb-infinitive-input");
     const typeSelect = $("verb-type-select");
     const meaningInput = $("verb-meaning-input");
-    if (!infInput || !typeSelect || !meaningInput) return;
+    if (!infinitiveInput || !typeSelect || !meaningInput) return;
 
-    const inf = infInput.value.trim().toLowerCase();
-    if (!inf) return;
+    const typed = infinitiveInput.value.trim().toLowerCase();
+    if (!typed) return;
 
-    typeSelect.value = detectVerbType(inf);
+    const infinitive = guessVerbInfinitive(typed);
+    const existing = state.verbs.find(
+        (v) => String(v.infinitive || "").toLowerCase() === infinitive
+    );
 
-    const requestId = ++verbInfoRequestId;
-    const localMeaning = lookupArabicMeaning(inf);
+    if (infinitive !== typed) {
+        infinitiveInput.value = infinitive;
+        const notice = existing
+            ? `⚠️ "${typed}" تصريف من "${infinitive}"، والفعل موجود عندك قبل كده، مش هيتضاف تاني.`
+            : `✏️ "${typed}" تصريف، أصل الفعل "${infinitive}"، صلّحته لك.`;
+        if (lastVerbNotice !== notice) {
+            lastVerbNotice = notice;
+            alert(notice);
+        }
+    } else if (existing) {
+        const notice = `⚠️ الفعل "${infinitive}" موجود عندك قبل كده، مش هيتضاف تاني.`;
+        if (lastVerbNotice !== notice) {
+            lastVerbNotice = notice;
+            alert(notice);
+        }
+    }
+
+    if (existing) {
+        typeSelect.value = existing.type || detectVerbType(infinitive);
+        meaningInput.value = existing.meaning || "";
+        return;
+    }
+
+    typeSelect.value = detectVerbType(infinitive);
+
+    const localMeaning = lookupArabicMeaning(infinitive);
     if (localMeaning) {
         meaningInput.value = localMeaning;
         return;
     }
 
+    const requestId = ++verbInfoRequestId;
     meaningInput.placeholder = "جاري ترجمة الفعل...";
-    const translated = await translateTextApi(inf, "de-to-ar");
+    const translated = await translateTextApi(infinitive, "de-to-ar");
     if (requestId !== verbInfoRequestId) return;
-
-    meaningInput.placeholder = "المعنى بالعربية (اختياري)";
-    if (translated && !translated.startsWith("الكلمات:")) {
+    if (translated && !translated.includes("ترجمة مباشرة")) {
         meaningInput.value = translated;
     }
+    meaningInput.placeholder = "معنى الفعل بالعربي";
+}
+function guessVerbInfinitive(rawWord) {
+    const clean = String(rawWord || "").trim().toLowerCase().replace(/[.,!?;:()"'«»„“]/g, "");
+    if (!clean) return "";
+
+    const existing = findMatchingVerb(clean);
+    if (existing) return String(existing.infinitive || clean).toLowerCase();
+
+    if (IRREGULAR_FORM_TO_INFINITIVE[clean]) return IRREGULAR_FORM_TO_INFINITIVE[clean];
+    if (clean.endsWith("en") || clean.endsWith("ern") || clean.endsWith("eln")) return clean;
+    if (clean.endsWith("est")) return `${clean.slice(0, -3)}en`;
+    if (clean.endsWith("st")) return `${clean.slice(0, -2)}en`;
+    if (clean.endsWith("et")) return `${clean.slice(0, -2)}en`;
+    if (clean.endsWith("t")) return `${clean.slice(0, -1)}en`;
+    if (clean.endsWith("e")) return `${clean}n`;
+    return clean;
 }
 function conjugateVerb(inf, type) {
     const clean = String(inf || "").trim();
@@ -4788,29 +4833,33 @@ let activeVaultQuizSession = null;
 let vaultQuizProgressCache = null;
 
 function addToVault(word, article = "", meaning = "") {
-    const clean = String(word || "").trim();
-    if (!clean) return false;
-    const resolvedArticle = article || getArticleGuess(clean) || "der";
-    const resolvedMeaning = resolveMeaning(clean, meaning);
-    const existing = state.vault.find((v) => v.word.toLowerCase() === clean.toLowerCase());
-    if (!existing) {
-        state.vault.push({ word: clean, article: resolvedArticle, meaning: resolvedMeaning, mastery: 1 });
-        saveState();
-        renderVault();
-        return true;
-    }
-    if (
-        resolvedMeaning &&
-        resolvedMeaning !== "معنى غير محدد" &&
-        (!existing.meaning || existing.meaning === "معنى غير محدد" || existing.meaning === "عنصر محفوظ")
-    ) {
-        existing.meaning = resolvedMeaning;
-        saveState();
-        renderVault();
-    }
-    return false;
-}
+    const raw = String(word || "").trim().replace(/[.,!?;:()"'«»„“]/g, "");
+    if (!raw) return false;
 
+    const parts = raw.split(/\s+/);
+    const hasArticle = ["der", "die", "das"].includes(parts[0].toLowerCase());
+    const clean = hasArticle ? parts.slice(1).join(" ") : raw;
+    const cleanArticle = hasArticle ? parts[0].toLowerCase() : article;
+    if (!clean) return false;
+
+    const existing = state.vault.find((v) => {
+        const vw = String(v.word || "").trim().toLowerCase().replace(/^(der|die|das)\s+/, "");
+        return vw === clean.toLowerCase();
+    });
+
+    if (existing) {
+        alert(`⚠️ الكلمة "${clean}" موجودة في الخزان قبل كده، مش هتتضاف تاني.`);
+        return false;
+    }
+
+    const resolvedArticle = cleanArticle || getArticleGuess(clean) || "der";
+    const resolvedMeaning = resolveMeaning(clean, meaning);
+    state.vault.push({ word: clean, article: resolvedArticle, meaning: resolvedMeaning, mastery: 1 });
+    saveState();
+    renderVault();
+    updateBadges();
+    return true;
+}
 function getVaultTodayDateKey() {
     return new Date().toISOString().split("T")[0];
 }
