@@ -945,7 +945,136 @@ function playAudioBase64(audioBase64, audioMimeType = "audio/mpeg", fallbackText
     }
     playBrowserGermanFallback(fallbackText, rate, voiceGender);
 }
+function playAudioBase64Async(audioBase64, audioMimeType = "audio/mpeg") {
+    return new Promise((resolve) => {
+        if (!audioBase64) {
+            resolve(false);
+            return;
+        }
 
+        const audio = new Audio(
+            `data:${audioMimeType};base64,${audioBase64}`
+        );
+        activeAudioEl = audio;
+
+        let finished = false;
+        const finish = (ok) => {
+            if (finished) return;
+            finished = true;
+            if (activeAudioEl === audio) activeAudioEl = null;
+            resolve(ok);
+        };
+
+        audio.onended = () => finish(true);
+        audio.onerror = () => finish(false);
+        audio.onpause = () => {
+            if (!audio.ended && audio.currentTime > 0) finish(false);
+        };
+
+        audio.play().catch(() => finish(false));
+    });
+}
+
+function playBrowserEgyptianFallback(text) {
+    return new Promise((resolve) => {
+        const clean = String(text || "")
+            .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F\u200D]/gu, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+
+        if (!clean || !("speechSynthesis" in window)) {
+            resolve(false);
+            return;
+        }
+
+        const utter = new SpeechSynthesisUtterance(clean);
+        utter.lang = "ar-EG";
+        utter.rate = 1;
+
+        const voices = window.speechSynthesis.getVoices
+            ? window.speechSynthesis.getVoices()
+            : [];
+
+        const egyptianVoice =
+            voices.find((v) =>
+                String(v.lang || "").toLowerCase().startsWith("ar-eg")
+            ) ||
+            voices.find((v) =>
+                String(v.lang || "").toLowerCase().startsWith("ar")
+            );
+
+        if (egyptianVoice) utter.voice = egyptianVoice;
+
+        utter.onend = () => resolve(true);
+        utter.onerror = () => resolve(false);
+
+        window.speechSynthesis.speak(utter);
+    });
+}
+
+async function speakCoachReply(data) {
+    stopAllAudio();
+    const myToken = activeTtsToken;
+
+    let arabicAudioBase64 = data?.arabicAudioBase64 || "";
+    let arabicAudioMimeType = data?.arabicAudioMimeType || "audio/wav";
+
+    if (data?.audioPending && (data?.feedbackSpoken || data?.feedbackAr)) {
+        try {
+            const resp = await fetch(`${API_BASE}/api/coach-audio`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    feedbackAr: data.feedbackSpoken || data.feedbackAr
+                })
+            });
+
+            if (resp.ok) {
+                const audioData = await resp.json();
+                arabicAudioBase64 = audioData.arabicAudioBase64 || "";
+                arabicAudioMimeType =
+                    audioData.arabicAudioMimeType || arabicAudioMimeType;
+            }
+        } catch (_) { }
+    }
+
+    if (myToken !== activeTtsToken) return;
+
+    let arabicPlayed = false;
+
+    if (arabicAudioBase64) {
+        arabicPlayed = await playAudioBase64Async(
+            arabicAudioBase64,
+            arabicAudioMimeType
+        );
+    }
+
+    if (myToken !== activeTtsToken) return;
+    if (data?.combinedAudio && arabicPlayed) return;
+
+    if (!arabicPlayed && data?.feedbackAr) {
+        await playBrowserEgyptianFallback(data.feedbackAr);
+    }
+
+    if (myToken !== activeTtsToken) return;
+    if (data?.combinedAudio) return;
+
+    if (data?.audioBase64) {
+        await playAudioBase64Async(
+            data.audioBase64,
+            data.audioMimeType || "audio/mpeg"
+        );
+        return;
+    }
+
+    if (data?.germanReply) {
+        playBrowserGermanFallback(
+            data.germanReply,
+            1.12,
+            state.readerVoiceGender
+        );
+    }
+}
 async function speakGerman(text, rate = 1.12, voiceGender = "auto") {
     const clean = String(text || "").trim();
     if (!clean) return;
@@ -2089,6 +2218,8 @@ async function renderInteractivePdfBook(hostEl, bookItem, sourceOrFile) {
           <button type="button" id="pdf-toggle-highlight-btn" style="padding:4px 10px;border-radius:7px;border:1px solid rgba(52,211,153,0.5);background:${state.highlightSavedWordsInPdf ? "rgba(16,185,129,0.25)" : "rgba(30,41,59,0.85)"};color:#a7f3d0;font-weight:700;cursor:pointer;">
             ${state.highlightSavedWordsInPdf ? "✨ تمييز المحفوظ: مفعّل" : "✨ تمييز المحفوظ: متوقف"}
           </button>
+          <button type="button" id="pdf-book-fullscreen-btn" style="padding:4px 10px;border-radius:7px;border:1px solid rgba(56,189,248,0.5);background:rgba(14,165,233,0.2);color:#bae6fd;font-weight:700;cursor:pointer;">⛶ تكبير الكتاب</button>
+<button type="button" id="pdf-book-night-btn" style="padding:4px 10px;border-radius:7px;border:1px solid rgba(251,191,36,0.5);background:rgba(245,158,11,0.16);color:#fde68a;font-weight:700;cursor:pointer;">🌙 وضع ليلي</button>
         </div>
       </div>
       <div id="pdf-single-page-stage" style="min-height:600px;padding:16px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:12px;background:#0b1220;position:relative;"></div>
@@ -2125,7 +2256,9 @@ async function renderInteractivePdfBook(hostEl, bookItem, sourceOrFile) {
 
             const page = await pdf.getPage(currentPageNum);
             const unscaledVp = page.getViewport({ scale: 1 });
-            const baseWidth = Math.min(740, Math.max(300, (stageEl.clientWidth || 740) - 24));
+            const isBookFullscreen = stageEl.classList.contains("book-immersive");
+            const maxBookWidth = isBookFullscreen ? 1200 : 740;
+            const baseWidth = Math.min(maxBookWidth, Math.max(300, (stageEl.clientWidth || maxBookWidth) - 24));
             const scale = baseWidth / unscaledVp.width;
             const viewport = page.getViewport({ scale });
 
@@ -2156,6 +2289,14 @@ async function renderInteractivePdfBook(hostEl, bookItem, sourceOrFile) {
             const ctx = canvas.getContext("2d");
             await page.render({ canvasContext: ctx, viewport }).promise;
             pageCard.appendChild(canvas);
+            const nightMode = localStorage.getItem("deutsch_studio_book_night") || "normal";
+            if (nightMode === "night") {
+                canvas.style.filter = "invert(0.88) hue-rotate(180deg) brightness(0.85) contrast(0.92)";
+                pageCard.style.background = "#111827";
+            } else if (nightMode === "warm") {
+                canvas.style.filter = "sepia(0.45) brightness(0.82) contrast(0.95)";
+                pageCard.style.background = "#2a2118";
+            }
 
             const textLayerDiv = document.createElement("div");
             textLayerDiv.className = "pdf-word-overlay-layer";
@@ -2287,7 +2428,59 @@ async function renderInteractivePdfBook(hostEl, bookItem, sourceOrFile) {
             }
             refreshSavedWordsHighlightInPdf(stageEl);
         });
+        if (!$("book-immersive-style")) {
+            const style = document.createElement("style");
+            style.id = "book-immersive-style";
+            style.textContent = `
+      #pdf-single-page-stage.book-immersive {
+        position: fixed !important;
+        inset: 0 !important;
+        z-index: 9990 !important;
+        overflow-y: auto !important;
+        background: #020617 !important;
+        padding: 16px !important;
+      }
+    `;
+            document.head.appendChild(style);
+        }
 
+        hostEl.querySelector("#pdf-book-fullscreen-btn")?.addEventListener("click", async () => {
+            const isImmersive = stageEl.classList.contains("book-immersive");
+
+            if (isImmersive) {
+                stageEl.classList.remove("book-immersive");
+                if (document.fullscreenElement) {
+                    await document.exitFullscreen().catch(() => { });
+                }
+                renderSinglePage(currentPageNum);
+                return;
+            }
+
+            stageEl.classList.add("book-immersive");
+            if (!document.fullscreenElement) {
+                await document.documentElement.requestFullscreen().catch(() => { });
+            }
+            renderSinglePage(currentPageNum);
+        });
+
+        document.addEventListener("fullscreenchange", () => {
+            if (!document.fullscreenElement && stageEl.classList.contains("book-immersive")) {
+                stageEl.classList.remove("book-immersive");
+                if (document.body.contains(stageEl)) {
+                    renderSinglePage(currentPageNum);
+                }
+            }
+        });
+
+        hostEl.querySelector("#pdf-book-night-btn")?.addEventListener("click", (ev) => {
+            const current = localStorage.getItem("deutsch_studio_book_night") || "normal";
+            const next = current === "normal" ? "warm" : current === "warm" ? "night" : "normal";
+            localStorage.setItem("deutsch_studio_book_night", next);
+            ev.currentTarget.textContent =
+                next === "warm" ? "🟠 إضاءة دافئة" :
+                    next === "night" ? "🌙 وضع ليلي" : "☀️ وضع عادي";
+            renderSinglePage(currentPageNum);
+        });
         stageEl.onmouseup = async (ev) => {
             const selObj = window.getSelection ? window.getSelection() : null;
             const selText = collectSelectedWordsText();
@@ -2710,6 +2903,70 @@ function ensureReadingControls() {
     const readView = $("view-reading");
     const textBox = $("reading-text");
     if (!readView || !textBox) return;
+    if (!$("reading-fullscreen-style")) {
+        const style = document.createElement("style");
+        style.id = "reading-fullscreen-style";
+        style.textContent = `
+      #view-reading.reading-immersive {
+        position: fixed;
+        inset: 0;
+        z-index: 9990;
+        overflow-y: auto;
+        background: #020617;
+        padding: 12px;
+      }
+      #view-reading.reading-immersive .world-container {
+        max-width: none;
+        width: 100%;
+      }
+      #view-reading.reading-immersive .panel {
+        min-height: calc(100vh - 24px);
+      }
+    `;
+        document.head.appendChild(style);
+    }
+
+    if (!$("read-fullscreen-btn")) {
+        const fullscreenBtn = document.createElement("button");
+        fullscreenBtn.type = "button";
+        fullscreenBtn.id = "read-fullscreen-btn";
+        fullscreenBtn.className = "primary-btn";
+        fullscreenBtn.textContent = "⛶ ملء الشاشة";
+
+        const headerActions = readView.querySelector(".panel-header .row-actions");
+        if (headerActions) {
+            headerActions.appendChild(fullscreenBtn);
+        } else {
+            textBox.insertAdjacentElement("beforebegin", fullscreenBtn);
+        }
+
+        fullscreenBtn.addEventListener("click", async () => {
+            const isImmersive = readView.classList.contains("reading-immersive");
+
+            if (isImmersive) {
+                readView.classList.remove("reading-immersive");
+                fullscreenBtn.textContent = "⛶ ملء الشاشة";
+                if (document.fullscreenElement) {
+                    await document.exitFullscreen().catch(() => { });
+                }
+                return;
+            }
+
+            readView.classList.add("reading-immersive");
+            fullscreenBtn.textContent = "✕ خروج من ملء الشاشة";
+
+            if (!document.fullscreenElement) {
+                await document.documentElement.requestFullscreen().catch(() => { });
+            }
+        });
+
+        document.addEventListener("fullscreenchange", () => {
+            if (!document.fullscreenElement) {
+                readView.classList.remove("reading-immersive");
+                fullscreenBtn.textContent = "⛶ ملء الشاشة";
+            }
+        });
+    }
 
     if (!$("reading-mode-stories-btn")) {
         const storiesBtn = document.createElement("button");
@@ -3574,6 +3831,98 @@ function renderWriting() {
 // ============================================================================
 // [09] VERBS CONJUGATION & SMART PROGRESSIVE QUIZ LAB
 // ============================================================================
+const IRREGULAR_VERBS = new Set([
+    "sein", "haben", "werden", "wissen", "tun",
+    "können", "müssen", "dürfen", "wollen", "sollen", "mögen",
+    "sprechen", "sehen", "lesen", "geben", "nehmen", "essen",
+    "fahren", "laufen", "schlafen", "tragen", "waschen",
+    "helfen", "treffen", "vergessen", "gefallen", "empfehlen",
+    "sterben", "werfen", "brechen", "stehlen", "gelten",
+    "halten", "lassen", "fangen", "wachsen", "raten", "laden"
+]);
+
+const SEPARABLE_PREFIXES = [
+    "zurück", "zusammen", "weiter", "vorbei", "herein", "hinein",
+    "heraus", "hinaus", "herunter", "hinunter", "auf", "aus", "an",
+    "ab", "bei", "ein", "mit", "nach", "vor", "weg", "zu", "los",
+    "fest", "frei", "hin", "her", "um", "unter", "über", "durch",
+    "wieder", "teil", "statt", "fern", "kennen"
+];
+
+const INSEPARABLE_VERBS = new Set([
+    "verstehen", "bekommen", "beginnen", "besuchen", "bezahlen",
+    "erklären", "erzählen", "gehören", "gefallen", "vergessen",
+    "verkaufen", "verlieren", "versuchen", "empfehlen", "entscheiden",
+    "entstehen", "entwickeln", "zerstören", "missverstehen"
+]);
+
+function detectVerbType(infinitive) {
+    const inf = String(infinitive || "").trim().toLowerCase();
+    if (!inf) return "regular";
+
+    const existing = state.verbs.find(
+        (v) => String(v.infinitive || "").toLowerCase() === inf
+    );
+    if (existing?.type) return existing.type;
+
+    if (!INSEPARABLE_VERBS.has(inf)) {
+        const prefix = SEPARABLE_PREFIXES.find(
+            (p) => inf.startsWith(p) && inf.length > p.length + 3
+        );
+        if (prefix) return "compound";
+    }
+
+    if (IRREGULAR_VERBS.has(inf)) return "irregular";
+    return "regular";
+}
+
+async function translateTextApi(text, direction = "de-to-ar") {
+    const clean = String(text || "").trim();
+    if (!clean) return "";
+
+    try {
+        const response = await fetch("/api/translate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: clean, direction })
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) return "";
+        return String(data.translation || "").trim();
+    } catch (_) {
+        return "";
+    }
+}
+
+let verbInfoRequestId = 0;
+
+async function fillVerbInfoFromInput() {
+    const infInput = $("verb-infinitive-input");
+    const typeSelect = $("verb-type-select");
+    const meaningInput = $("verb-meaning-input");
+    if (!infInput || !typeSelect || !meaningInput) return;
+
+    const inf = infInput.value.trim().toLowerCase();
+    if (!inf) return;
+
+    typeSelect.value = detectVerbType(inf);
+
+    const requestId = ++verbInfoRequestId;
+    const localMeaning = lookupArabicMeaning(inf);
+    if (localMeaning) {
+        meaningInput.value = localMeaning;
+        return;
+    }
+
+    meaningInput.placeholder = "جاري ترجمة الفعل...";
+    const translated = await translateTextApi(inf, "de-to-ar");
+    if (requestId !== verbInfoRequestId) return;
+
+    meaningInput.placeholder = "المعنى بالعربية (اختياري)";
+    if (translated && !translated.startsWith("الكلمات:")) {
+        meaningInput.value = translated;
+    }
+}
 function conjugateVerb(inf, type) {
     const clean = String(inf || "").trim();
     const stem = clean.endsWith("en") ? clean.slice(0, -2) : clean;
@@ -5482,16 +5831,65 @@ function appendAiBubble({ sender, germanReply = "", germanTranslation = "", feed
     log.appendChild(div);
     log.scrollTop = log.scrollHeight;
 }
+function buildLearnerProfile() {
+    const sessionDataSafe =
+        typeof loadSessionData === "function" ? loadSessionData() : {};
+    const history = Array.isArray(sessionDataSafe.sessionsHistory)
+        ? sessionDataSafe.sessionsHistory.slice(-3)
+        : [];
 
-async function sendCoachTurn(text) {
+    return {
+        level:
+            typeof getCurrentCefrLevel === "function"
+                ? getCurrentCefrLevel()?.short || "A0"
+                : "A0",
+        counts: {
+            words: state.vault?.length || 0,
+            verbs: state.verbs?.length || 0,
+            sentences: state.sentences?.length || 0,
+            completedEpisodes: state.completedEpisodes?.length || 0,
+            completedSessions: history.length
+        },
+        recentWords: (state.vault || [])
+            .slice(-25)
+            .map((w) => `${w.article || ""} ${w.word || ""} = ${w.meaning || ""}`.trim()),
+        recentVerbs: (state.verbs || [])
+            .slice(-18)
+            .map((v) => `${v.infinitive || ""} = ${v.meaning || ""}`),
+        recentSentences: (state.sentences || [])
+            .slice(-8)
+            .map((s) => s.de || s),
+        completedEpisodeTitles: (state.completedEpisodes || [])
+            .slice(-5)
+            .map(
+                (id) =>
+                    EPISODES.find((ep) => String(ep.id) === String(id))?.title || id
+            ),
+        lastSessions: history.map((s) => ({
+            title: s.title || "",
+            level: s.level || "",
+            questions: (s.testQuestions || []).slice(-6).map((q) => ({
+                q: q.prompt || q.question || q.text || "",
+                a: q.correct || q.answer || ""
+            }))
+        }))
+    };
+}
+
+async function startCoachConversation() {
+    await sendCoachTurn("__START__", { isStart: true });
+}
+async function sendCoachTurn(text, options = {}) {
     const clean = String(text || "").trim();
     if (!clean) return;
 
     const ep = EPISODES[state.currentEpisodeIdx] || EPISODES[0];
     const scenario = $("ai-scenario-select")?.value || "airport";
 
-    appendAiBubble({ sender: "user", germanReply: clean });
-    state.messages.push({ role: "user", content: clean });
+    if (!options.isStart) {
+        appendAiBubble({ sender: "user", germanReply: clean });
+        state.messages.push({ role: "user", content: clean });
+    }
     if ($("ai-status")) $("ai-status").textContent = "⏳ جاري إعداد الرد...";
 
     let data = null;
@@ -5504,6 +5902,9 @@ async function sendCoachTurn(text) {
                 episodeTitle: ep?.title || "",
                 episodeContext: ep?.context || "",
                 targetWords: ep?.targets || [],
+                targetWords: ep?.targets || [],
+                learnerProfile: buildLearnerProfile(),
+                messages: state.messages.slice(-4),
                 messages: state.messages.slice(-4),
                 userMessage: clean
             })
@@ -5528,8 +5929,7 @@ async function sendCoachTurn(text) {
         content: `${data.germanReply || ""} ${data.feedbackAr || ""}`.trim()
     });
     saveState();
-
-    playAudioBase64(data.audioBase64 || "", data.audioMimeType || "audio/mpeg", data.germanReply || "", 1.12, state.readerVoiceGender);
+    speakCoachReply(data);
     if ($("ai-status")) $("ai-status").textContent = "🎙️ جاهز — اكتب أو تحدث بالألمانية";
 }
 
@@ -5804,19 +6204,46 @@ function setupEvents() {
         renderWriting();
     });
 
-    $("verb-save-btn")?.addEventListener("click", () => {
-        const inf = ($("verb-infinitive-input")?.value || "").trim();
+    let verbInfoTimer = null;
+
+    $("verb-infinitive-input")?.addEventListener("input", () => {
+        clearTimeout(verbInfoTimer);
+        verbInfoTimer = setTimeout(fillVerbInfoFromInput, 700);
+    });
+
+    $("verb-infinitive-input")?.addEventListener("blur", fillVerbInfoFromInput);
+
+    $("verb-save-btn")?.addEventListener("click", async () => {
+        const inf = ($("verb-infinitive-input")?.value || "").trim().toLowerCase();
         if (!inf) return;
-        const type = $("verb-type-select")?.value || "regular";
+
+        await fillVerbInfoFromInput();
+
+        const type = $("verb-type-select")?.value || detectVerbType(inf);
         const meaning = ($("verb-meaning-input")?.value || "").trim();
-        state.verbs.push({ infinitive: inf, type, meaning, forms: conjugateVerb(inf, type) });
+        const existing = state.verbs.find(
+            (v) => String(v.infinitive || "").toLowerCase() === inf
+        );
+
+        if (existing) {
+            existing.type = type;
+            if (meaning) existing.meaning = meaning;
+            existing.forms = conjugateVerb(inf, type);
+        } else {
+            state.verbs.push({
+                infinitive: inf,
+                type,
+                meaning,
+                forms: conjugateVerb(inf, type)
+            });
+        }
+
         state.selectedVerbInfinitive = inf;
         saveState();
         if ($("verb-infinitive-input")) $("verb-infinitive-input").value = "";
         if ($("verb-meaning-input")) $("verb-meaning-input").value = "";
         renderVerbs();
     });
-
     const sendBtn = $("ai-send-btn");
     const inputEl = $("ai-text-input");
     const submit = () => {
@@ -5839,7 +6266,8 @@ function setupEvents() {
         if ($("ai-chat-log")) $("ai-chat-log").innerHTML = "";
         if ($("ai-status")) $("ai-status").textContent = "🔄 تم بدء مشهد جديد";
     });
-
+    if ($("ai-status")) $("ai-status").textContent = "🔄 تم بدء مشهد جديد";
+    startCoachConversation();
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if ($("ai-mic-btn") && SR) {
         const rec = new SR();
