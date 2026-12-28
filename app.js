@@ -5881,6 +5881,10 @@ function buildLearnerProfile() {
 }
 let coachConversationStarted = false;
 async function startCoachConversation() {
+    const aiView = $("view-ai");
+    if (!aiView || aiView.classList.contains("hidden") || aiView.style.display === "none") {
+        return;
+    }
     await sendCoachTurn("__START__", { isStart: true });
 }
 async function sendCoachTurn(text, options = {}) {
