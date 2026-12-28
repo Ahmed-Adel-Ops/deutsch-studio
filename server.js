@@ -30,10 +30,12 @@ const apiKey = (process.env.GEMINI_API_KEY || "").trim();
 const ai = apiKey ? new GoogleGenAI({ apiKey }) : null;
 
 const GERMAN_VOICES = [
-    process.env.DE_VOICE?.trim(),
+    "de-DE-FlorianMultilingualNeural",
+    "de-DE-KillianNeural",
+    "de-DE-ConradNeural",
     "de-DE-KatjaNeural",
-    "de-DE-AmalaNeural",
-    "de-DE-ConradNeural"
+    "de-DE-AmalaNeural"
+
 ].filter(Boolean);
 
 const PYTHON_BINS = [
@@ -162,7 +164,7 @@ function fallbackTranslate(text = "", direction = "de-to-ar") {
 // [04] GERMAN EDGE-TTS SYNTHESIS & CACHE
 // ============================================================================
 function pickVoiceList(genderPref = "auto") {
-    if (genderPref === "male") return ["de-DE-ConradNeural", ...GERMAN_VOICES];
+    if (genderPref === "male") return ["de-DE-FlorianMultilingualNeural", "de-DE-KillianNeural", "de-DE-ConradNeural"];
     if (genderPref === "female") return ["de-DE-KatjaNeural", "de-DE-AmalaNeural", ...GERMAN_VOICES];
     return GERMAN_VOICES;
 }
