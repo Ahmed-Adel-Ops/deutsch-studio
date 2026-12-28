@@ -6270,7 +6270,7 @@ function setupEvents() {
         if ($("ai-chat-log")) $("ai-chat-log").innerHTML = "";
 
     });
-    if ($("ai-status")) $("ai-status").textContent = "جاهز لما تدخل المحادثة";
+
     startCoachConversation();
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if ($("ai-mic-btn") && SR) {
