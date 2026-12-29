@@ -5572,35 +5572,62 @@ function ensureVaultAddForm() {
         const clean = hasArticle ? parts.slice(1).join(" ") : raw;
         if (!clean) return;
 
-        articleSelect.value = hasArticle ? parts[0].toLowerCase() : detectArticleByEnding(clean);
-
         const existing = state.vault.find((v) => {
             const vw = String(v.word || "").trim().toLowerCase().replace(/^(der|die|das)\s+/, "");
             return vw === clean.toLowerCase();
         });
 
         if (existing) {
-            status.textContent = `⚠️ الكلمة "${clean}" موجودة في الخزان قبل كده (${existing.article || articleSelect.value})، مش هتتضاف تاني.`;
+            articleSelect.value = existing.article || detectArticleByEnding(clean);
+            status.textContent = `⚠️ الكلمة "${clean}" موجودة في الخزان قبل كده (${articleSelect.value})، مش هتتضاف تاني.`;
             meaningInput.value = existing.meaning || "";
             return;
         }
 
-        status.textContent = `الأداة المتوقعة: ${articleSelect.value} — لو غلط عدّلها قبل الإضافة.`;
+        status.textContent = "⏳ جاري فحص الكلمة والأداة...";
+        meaningInput.placeholder = "جاري فحص الكلمة...";
 
-        const localMeaning = lookupArabicMeaning(clean);
-        if (localMeaning) {
-            meaningInput.value = localMeaning;
-            return;
-        }
+        try {
+            const res = await fetch(`${API_BASE}/api/word-info`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ word: clean })
+            });
+            const data = await res.json().catch(() => ({}));
 
-        meaningInput.placeholder = "جاري ترجمة الكلمة...";
-        const translated = await translateTextApi(clean, "de-to-ar");
-        if (translated && !translated.includes("ترجمة مباشرة")) {
-            meaningInput.value = translated;
+            if (res.ok && data.ok) {
+                if (data.word) wordInput.value = data.word;
+                if (data.article) articleSelect.value = data.article;
+                else if (hasArticle) articleSelect.value = parts[0].toLowerCase();
+                if (data.meaningAr) meaningInput.value = data.meaningAr;
+
+                if (data.type === "verb") {
+                    status.textContent = `⚠️ "${data.word || clean}" ده فعل، مكانه مختبر الأفعال مش خزان الكلمات.`;
+                } else if (data.article) {
+                    status.textContent = `✅ الأداة المؤكدة: ${data.article}${data.plural ? ` — الجمع: die ${data.plural}` : ""}`;
+                } else {
+                    status.textContent = "⚠️ الكلمة مش اسم، فملهاش أداة. راجعها قبل الإضافة.";
+                }
+                meaningInput.placeholder = "المعنى بالعربي (هيتملى لوحده)";
+                return;
+            }
+            throw new Error(data.error || "word-info failed");
+        } catch (_) {
+            articleSelect.value = hasArticle ? parts[0].toLowerCase() : detectArticleByEnding(clean);
+            status.textContent = `⚠️ الفحص فشل، والأداة الظاهرة (${articleSelect.value}) تخمين غير مؤكد. ما تضيفش الكلمة إلا لو متأكد من أداتها.`;
+
+            const localMeaning = lookupArabicMeaning(clean);
+            if (localMeaning) {
+                meaningInput.value = localMeaning;
+            } else {
+                const translated = await translateTextApi(clean, "de-to-ar");
+                if (translated && !translated.includes("ترجمة مباشرة")) {
+                    meaningInput.value = translated;
+                }
+            }
+            meaningInput.placeholder = "المعنى بالعربي (هيتملى لوحده)";
         }
-        meaningInput.placeholder = "المعنى بالعربي (هيتملى لوحده)";
     };
-
     wordInput.addEventListener("input", () => {
         clearTimeout(vaultWordTimer);
         vaultWordTimer = setTimeout(fillWordInfo, 700);

@@ -725,6 +725,49 @@ app.post("/api/coach-audio", async (req, res) => {
 });
 
 // ✅ /api/translate — Gemini فقط (prompt محسّن — قواعد + أمثلة)
+app.post("/api/word-info", async (req, res) => {
+    const word = String(req.body?.word || "").trim();
+    if (!word) return res.status(400).json({ error: "الكلمة مطلوبة." });
+    if (!ai) return res.status(500).json({ error: "Gemini API غير مهيأ." });
+
+    const prompt = `أنت قاموس ألماني دقيق. حلل الكلمة الألمانية التالية: "${word}"
+
+أعد JSON فقط بهذا الشكل بالضبط:
+{"word":"الكلمة بصورتها الصحيحة مع حرف كبير لو اسم","article":"der أو die أو das أو فارغ لو مش اسم","plural":"صيغة الجمع أو فارغ","meaningAr":"المعنى بالعربية المصرية باختصار","type":"noun أو verb أو adjective أو other"}
+
+قواعد صارمة:
+- الأداة لازم تكون الأداة الحقيقية للاسم في الألمانية الفصحى، مش تخمين من نهاية الكلمة.
+- أمثلة: T-Shirt أداتها das، وMädchen أداتها das، وZeitung أداتها die، وTisch أداته der.
+- لو الكلمة فعل، حط article فارغ وtype يساوي verb وحط الفعل بصيغة المصدر في word.
+- لا تضف أي شرح خارج JSON.`;
+
+    try {
+        const response = await Promise.race([
+            ai.models.generateContent({
+                model: MODEL,
+                contents: prompt,
+                config: { responseMimeType: "application/json" }
+            }),
+            new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 20000))
+        ]);
+
+        const raw = String(response?.text || "").trim();
+        const match = raw.match(/\{[\s\S]*\}/);
+        const parsed = JSON.parse(match ? match[0] : raw);
+
+        return res.json({
+            ok: true,
+            word: String(parsed.word || word).trim(),
+            article: ["der", "die", "das"].includes(parsed.article) ? parsed.article : "",
+            plural: String(parsed.plural || "").trim(),
+            meaningAr: String(parsed.meaningAr || "").trim(),
+            type: String(parsed.type || "other").trim()
+        });
+    } catch (err) {
+        return res.status(500).json({ error: `فشل فحص الكلمة: ${err.message || err}` });
+    }
+});
+
 app.post("/api/translate", async (req, res) => {
     const text = String(req.body?.text || "").trim();
     const direction = req.body?.direction === "ar-to-de" ? "ar-to-de" : "de-to-ar";
