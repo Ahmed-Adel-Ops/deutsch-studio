@@ -4075,6 +4075,30 @@ async function fillVerbInfoFromInput() {
     }
     meaningInput.placeholder = "معنى الفعل بالعربي";
 }
+const IRREGULAR_FORM_TO_INFINITIVE = {
+    bin: "sein", bist: "sein", ist: "sein", sind: "sein", seid: "sein",
+    habe: "haben", hast: "haben", hat: "haben", habt: "haben",
+    werde: "werden", wirst: "werden", wird: "werden", werdet: "werden",
+    kann: "können", kannst: "können", könnt: "können",
+    muss: "müssen", musst: "müssen", müsst: "müssen",
+    will: "wollen", willst: "wollen", wollt: "wollen",
+    darf: "dürfen", darfst: "dürfen", dürft: "dürfen",
+    soll: "sollen", sollst: "sollen", sollt: "sollen",
+    mag: "mögen", magst: "mögen", mögt: "mögen",
+    weiß: "wissen", weißt: "wissen", wisst: "wissen",
+    sprichst: "sprechen", spricht: "sprechen",
+    hilfst: "helfen", hilft: "helfen",
+    isst: "essen", vergisst: "vergessen",
+    liest: "lesen", siehst: "sehen", sieht: "sehen",
+    fährst: "fahren", fährt: "fahren",
+    läufst: "laufen", läuft: "laufen",
+    schläfst: "schlafen", schläft: "schlafen",
+    trägst: "tragen", trägt: "tragen",
+    gibst: "geben", gibt: "geben",
+    nimmst: "nehmen", nimmt: "nehmen",
+    triffst: "treffen", trifft: "treffen"
+};
+
 function guessVerbInfinitive(rawWord) {
     const clean = String(rawWord || "").trim().toLowerCase().replace(/[.,!?;:()"'«»„“]/g, "");
     if (!clean) return "";
