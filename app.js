@@ -4343,7 +4343,7 @@ function pickNextVerbForSession(usedKeys) {
     ensureVerbQuizState();
     const vqp = state.verbQuizProgress;
     const allVerbs = state.verbs || [];
-    const candidates = allVerbs.filter((v) => !usedKeys.has(getVerbKey(v)));
+    const candidates = allVerbs.filter((v) => !v.frozen && !usedKeys.has(getVerbKey(v)));
     if (!candidates.length) return null;
 
     const weak = candidates.filter((v) => Boolean(vqp.needsPractice?.[getVerbKey(v)]));
@@ -4965,8 +4965,24 @@ function renderVerbs() {
         if (!col) return;
         col.innerHTML = state.verbs
             .filter((item) => item.type === type)
-            .map((item) => `<div class="custom-box verb-hover-card" style="margin:0;cursor:pointer;" data-verb="${escapeHtml(item.infinitive)}"><strong dir="ltr">${escapeHtml(item.infinitive)}</strong> — ${escapeHtml(item.meaning || "")}</div>`)
+            .map((item) => `<div class="custom-box verb-hover-card" style="margin:0;cursor:pointer;${item.frozen ? "opacity:.55;" : ""}" data-verb="${escapeHtml(item.infinitive)}"><strong dir="ltr">${escapeHtml(item.infinitive)}</strong> — ${escapeHtml(item.meaning || "")}${item.frozen ? " ❄️" : ""}<span style="float:left;display:inline-flex;gap:6px;"><button type="button" class="verb-speak-btn" data-verb="${escapeHtml(item.infinitive)}" title="نطق الفعل" style="cursor:pointer;">🔊</button><button type="button" class="verb-freeze-btn" data-verb="${escapeHtml(item.infinitive)}" title="${item.frozen ? "فك التجميد" : "تجميد"}" style="cursor:pointer;">${item.frozen ? "🔥" : "❄️"}</button></span></div>`)
             .join("");
+        col.querySelectorAll(".verb-speak-btn").forEach((btn) => {
+            btn.addEventListener("click", (ev) => {
+                ev.stopPropagation();
+                speakGerman(btn.getAttribute("data-verb") || "");
+            });
+        });
+        col.querySelectorAll(".verb-freeze-btn").forEach((btn) => {
+            btn.addEventListener("click", (ev) => {
+                ev.stopPropagation();
+                const target = state.verbs.find((x) => x.infinitive === btn.getAttribute("data-verb"));
+                if (!target) return;
+                target.frozen = !target.frozen;
+                saveState();
+                renderVerbs();
+            });
+        });
         col.querySelectorAll("[data-verb]").forEach((el) => {
             const verbName = el.getAttribute("data-verb") || v.infinitive;
             const targetVerb = state.verbs.find((x) => x.infinitive === verbName) || v;
@@ -5086,7 +5102,7 @@ function getVaultStars(key) {
 
 function getVaultQuizPool() {
     if (state.vault.length) {
-        return state.vault.map((item) => ({
+        return state.vault.filter((item) => !item.frozen).map((item) => ({
             ...item,
             spokenWord: formatWordWithArticle(item),
             meaning: resolveMeaning(item.word, item.meaning),
@@ -5757,9 +5773,16 @@ function renderVault() {
           <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:14px;flex-wrap:wrap;">
             <button type="button" class="v-del" style="padding:7px 14px;border-radius:8px;border:1px solid rgba(148,163,184,0.25);background:rgba(30,41,59,0.7);color:#e2e8f0;cursor:pointer;">حذف</button>
             <button type="button" class="v-say" style="padding:7px 14px;border-radius:8px;border:1px solid rgba(148,163,184,0.25);background:rgba(30,41,59,0.9);color:#f8fafc;cursor:pointer;">🔊 نطق بالأداة</button>
-          </div>`;
+         <button type="button" class="v-freeze" style="padding:7px 14px;border-radius:8px;border:1px solid rgba(148,163,184,0.25);background:rgba(30,41,59,0.9);color:#f8fafc;cursor:pointer;">${item.frozen ? "🔥 فك التجميد" : "❄️ تجميد"}</button>
+            </div>`;
 
                 card.querySelector(".v-say")?.addEventListener("click", () => speakGerman(displayWord, 1.05, state.readerVoiceGender));
+                if (item.frozen) card.style.opacity = ".55";
+                card.querySelector(".v-freeze")?.addEventListener("click", () => {
+                    state.vault[item._idx].frozen = !state.vault[item._idx].frozen;
+                    saveState();
+                    renderVault();
+                });
                 card.querySelector(".v-del")?.addEventListener("click", () => {
                     state.vault.splice(item._idx, 1);
                     saveState();
