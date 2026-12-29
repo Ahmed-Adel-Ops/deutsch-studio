@@ -4962,7 +4962,7 @@ const VAULT_QUIZ_STORAGE_KEY = "deutsch_studio_vault_quiz_v1";
 let activeVaultQuizSession = null;
 let vaultQuizProgressCache = null;
 
-function addToVault(word, article = "", meaning = "") {
+function addToVault(word, article = "", meaning = "", plural = "") {
     const raw = String(word || "").trim().replace(/[.,!?;:()"'«»„“]/g, "");
     if (!raw) return false;
 
@@ -4984,7 +4984,7 @@ function addToVault(word, article = "", meaning = "") {
 
     const resolvedArticle = cleanArticle || getArticleGuess(clean) || "der";
     const resolvedMeaning = resolveMeaning(clean, meaning);
-    state.vault.push({ word: clean, article: resolvedArticle, meaning: resolvedMeaning, mastery: 1 });
+    state.vault.push({ word: clean, article: resolvedArticle, meaning: resolvedMeaning, plural: String(plural || "").trim(), mastery: 1 });
     saveState();
     renderVault();
     updateBadges();
@@ -5605,6 +5605,7 @@ function ensureVaultAddForm() {
             if (res.ok && data.ok) {
                 wordInput.dataset.wordType = data.type || "other";
                 wordInput.dataset.articleVerified = data.article ? "yes" : "no";
+                wordInput.dataset.plural = data.plural || "";
                 if (data.word) wordInput.value = data.word;
                 if (data.article) articleSelect.value = data.article;
                 else if (hasArticle) articleSelect.value = parts[0].toLowerCase();
@@ -5654,7 +5655,7 @@ function ensureVaultAddForm() {
         }
 
         const targetArticle = wordType && wordType !== "noun" ? "adj" : articleSelect.value;
-        const added = addToVault(raw, targetArticle, meaningInput.value.trim());
+        const added = addToVault(raw, targetArticle, meaningInput.value.trim(), wordInput.dataset.plural || "");
         if (added) {
             status.textContent = targetArticle === "adj"
                 ? `✅ اتضافت "${raw}" في قسم الصفات والكلمات العامة.`
@@ -5723,6 +5724,7 @@ function renderVault() {
                 const displayWord = item.word.toLowerCase().startsWith(`${colDef.id} `) ? item.word : `${colDef.id} ${item.word}`;
                 card.innerHTML = `
           <div dir="ltr" style="font-weight:700;font-size:17px;color:#60a5fa;text-align:left;">${escapeHtml(displayWord)}</div>
+          ${item.plural ? `<div dir="ltr" style="margin-top:4px;font-size:14px;color:#94a3b8;text-align:left;">die ${escapeHtml(item.plural)}</div>` : ""}
           <div style="margin-top:10px;font-weight:700;font-size:15px;color:#f8fafc;text-align:right;">${escapeHtml(item.meaning || "")}</div>
           <div style="margin-top:6px;font-size:13px;color:#94a3b8;text-align:right;">إتقان: ${item.mastery || 1} / 3</div>
           <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:14px;flex-wrap:wrap;">
