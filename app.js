@@ -1415,6 +1415,7 @@ function getArticleGuess(word) {
 
 function classifyVaultGender(item) {
     const art = String(item?.article || "").trim().toLowerCase();
+    if (art === "adj") return "adj";
     if (art === "der" || art === "das" || art === "die") return art;
 
     const firstTok = String(item?.word || "").trim().split(/\s+/)[0].toLowerCase();
@@ -5633,18 +5634,26 @@ function ensureVaultAddForm() {
         vaultWordTimer = setTimeout(fillWordInfo, 700);
     });
     wordInput.addEventListener("blur", fillWordInfo);
-
     $("vault-add-btn").addEventListener("click", async () => {
         await fillWordInfo();
         const raw = wordInput.value.trim();
         if (!raw) return;
 
-        const added = addToVault(raw, articleSelect.value, meaningInput.value.trim());
+        const wordType = wordInput.dataset.wordType || "";
+        if (wordType === "verb") {
+            status.textContent = `⛔ "${raw}" فعل ومكانه مختبر الأفعال، مش خزان الكلمات.`;
+            return;
+        }
+
+        const targetArticle = wordType && wordType !== "noun" ? "adj" : articleSelect.value;
+        const added = addToVault(raw, targetArticle, meaningInput.value.trim());
         if (added) {
-            status.textContent = `✅ اتضافت "${raw}" في قسم ${articleSelect.value}.`;
+            status.textContent = targetArticle === "adj"
+                ? `✅ اتضافت "${raw}" في قسم الصفات والكلمات العامة.`
+                : `✅ اتضافت "${raw}" في قسم ${articleSelect.value}.`;
             wordInput.value = "";
             meaningInput.value = "";
-            renderVault();
+            delete wordInput.dataset.wordType;
         }
     });
 }
@@ -5724,6 +5733,56 @@ function renderVault() {
         }
         grid.appendChild(col);
     });
+
+    const adjItems = state.vault
+        .map((item, idx) => ({ ...item, meaning: resolveMeaning(item.word, item.meaning), _idx: idx }))
+        .filter((item) => classifyVaultGender(item) === "adj");
+
+    const adjSection = document.createElement("div");
+    adjSection.style.gridColumn = "1 / -1";
+    adjSection.style.padding = "18px";
+    adjSection.style.borderRadius = "18px";
+    adjSection.style.background = "rgba(15, 23, 42, 0.55)";
+    adjSection.style.border = "2px solid #a78bfa";
+    adjSection.innerHTML = `<div style="margin-bottom:12px;"><strong style="color:#a78bfa;font-size:17px;">صفات وكلمات عامة — من غير أداة</strong></div>`;
+
+    if (!adjItems.length) {
+        const empty = document.createElement("div");
+        empty.style.fontSize = "14px";
+        empty.style.color = "#94a3b8";
+        empty.textContent = "لا توجد صفات أو كلمات عامة بعد.";
+        adjSection.appendChild(empty);
+    } else {
+        const adjGrid = document.createElement("div");
+        adjGrid.style.display = "grid";
+        adjGrid.style.gridTemplateColumns = "repeat(auto-fill, minmax(220px, 1fr))";
+        adjGrid.style.gap = "14px";
+
+        adjItems.forEach((item) => {
+            const card = document.createElement("div");
+            card.style.padding = "16px";
+            card.style.borderRadius = "14px";
+            card.style.background = "rgba(15, 23, 42, 0.85)";
+            card.style.border = "1px solid rgba(167, 139, 250, 0.4)";
+            card.innerHTML = `
+      <div dir="ltr" style="font-weight:700;font-size:17px;color:#c4b5fd;text-align:left;">${escapeHtml(item.word)}</div>
+      <div style="margin-top:10px;font-weight:700;font-size:15px;color:#f8fafc;text-align:right;">${escapeHtml(item.meaning || "")}</div>
+      <div style="margin-top:6px;font-size:13px;color:#94a3b8;text-align:right;">إتقان: ${item.mastery || 1} / 3</div>
+      <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:14px;flex-wrap:wrap;">
+        <button type="button" class="v-del" style="padding:7px 14px;border-radius:8px;border:1px solid rgba(148,163,184,0.25);background:rgba(30,41,59,0.7);color:#e2e8f0;cursor:pointer;">حذف</button>
+        <button type="button" class="v-say" style="padding:7px 14px;border-radius:8px;border:1px solid rgba(148,163,184,0.25);background:rgba(30,41,59,0.9);color:#f8fafc;cursor:pointer;">🔊 نطق</button>
+      </div>`;
+            card.querySelector(".v-say")?.addEventListener("click", () => speakGerman(item.word, 1.05, state.readerVoiceGender));
+            card.querySelector(".v-del")?.addEventListener("click", () => {
+                state.vault.splice(item._idx, 1);
+                saveState();
+                renderVault();
+            });
+            adjGrid.appendChild(card);
+        });
+        adjSection.appendChild(adjGrid);
+    }
+    grid.appendChild(adjSection);
     updateBadges();
 }
 // ============================================================================
