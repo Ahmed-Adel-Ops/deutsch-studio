@@ -5603,6 +5603,8 @@ function ensureVaultAddForm() {
             const data = await res.json().catch(() => ({}));
 
             if (res.ok && data.ok) {
+                wordInput.dataset.wordType = data.type || "other";
+                wordInput.dataset.articleVerified = data.article ? "yes" : "no";
                 if (data.word) wordInput.value = data.word;
                 if (data.article) articleSelect.value = data.article;
                 else if (hasArticle) articleSelect.value = parts[0].toLowerCase();
