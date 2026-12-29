@@ -176,33 +176,38 @@ async function synthesizeGermanEdgeTts(text, speedRate = 1.12, voiceGender = "au
     const voiceList = pickVoiceList(voiceGender);
     const pct = Math.round((speedRate - 1) * 100);
     const rateStr = `${pct >= 0 ? "+" : ""}${pct}%`;
-    const cacheKey = crypto.createHash("sha1").update(`DE_TTS|${voiceGender}|${voiceList.join(",")}|${rateStr}|${clean}`).digest("hex");
+    const cacheKey = crypto.createHash("sha1").update(`DE_TTS_NODE|${voiceGender}|${voiceList.join(",")}|${rateStr}|${clean}`).digest("hex");
 
     if (ttsCache.has(cacheKey)) return ttsCache.get(cacheKey);
 
-    const tmpFile = path.join(os.tmpdir(), `de_voice_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.mp3`);
-    const candidates = ["py"];
-    try {
-        for (const voice of voiceList) {
-            const args = ["-m", "edge_tts", "--voice", voice, `--rate=${rateStr}`, "--pitch=+0Hz", "--text", clean, "--write-media", tmpFile];
-            for (const pyBin of candidates) {
-                try {
-                    await execFileAsync(pyBin, args, { timeout: 4500 });
-                    const buf = await fs.readFile(tmpFile);
-                    if (buf && buf.length > 0) {
-                        workingPythonBin = pyBin;
-                        const payload = { audioBase64: buf.toString("base64"), audioMimeType: "audio/mpeg", ttsEngine: `edge-tts (${voice})` };
-                        if (ttsCache.size > 120) { const firstKey = ttsCache.keys().next().value; ttsCache.delete(firstKey); }
-                        ttsCache.set(cacheKey, payload);
-                        return payload;
-                    }
-                } catch (_) { }
+    for (const voice of voiceList) {
+        const tmpFile = path.join(os.tmpdir(), `de_voice_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.mp3`);
+        try {
+            const tts = new EdgeTTS({
+                voice,
+                lang: "de-DE",
+                outputFormat: "audio-24khz-48kbitrate-mono-mp3",
+                rate: rateStr,
+                pitch: "default",
+                volume: "default",
+                timeout: 15000
+            });
+            await tts.ttsPromise(clean, tmpFile);
+            const buf = await fs.readFile(tmpFile);
+            if (buf && buf.length > 0) {
+                const payload = { audioBase64: buf.toString("base64"), audioMimeType: "audio/mpeg", ttsEngine: `node-edge-tts (${voice})` };
+                if (ttsCache.size > 120) { const firstKey = ttsCache.keys().next().value; ttsCache.delete(firstKey); }
+                ttsCache.set(cacheKey, payload);
+                console.log(`German TTS OK (Node): ${voice}, ${buf.length} bytes`);
+                return payload;
             }
+        } catch (err) {
+            console.error(`German TTS failed (${voice}):`, err?.message || err);
+        } finally {
+            await fs.unlink(tmpFile).catch(() => { });
         }
-        return { audioBase64: "", audioMimeType: "", ttsEngine: "browser-fallback" };
-    } finally {
-        await fs.unlink(tmpFile).catch(() => { });
     }
+    return { audioBase64: "", audioMimeType: "", ttsEngine: "browser-fallback" };
 }
 function pcmToWavBuffer(pcmBuffer, sampleRate = 24000) {
     const evenLength = pcmBuffer.length - (pcmBuffer.length % 2);
