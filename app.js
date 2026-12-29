@@ -4065,7 +4065,10 @@ async function fillVerbInfoFromInput() {
 
     const requestId = ++verbInfoRequestId;
     meaningInput.placeholder = "جاري ترجمة الفعل...";
-    const translated = await translateTextApi(infinitive, "de-to-ar");
+    const translated = await Promise.race([
+        translateTextApi(infinitive, "de-to-ar").catch(() => ""),
+        new Promise((resolve) => setTimeout(() => resolve(""), 10000)),
+    ]);
     if (requestId !== verbInfoRequestId) return;
     if (translated && !translated.includes("ترجمة مباشرة")) {
         meaningInput.value = translated;
