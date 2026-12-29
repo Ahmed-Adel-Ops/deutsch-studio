@@ -5153,7 +5153,13 @@ function buildVaultReverseQuestion(item, pool) {
 }
 
 function buildVaultQuestion(item, pool) {
+    const isGeneral = String(item.article || "").toLowerCase() === "adj";
     const pick = Math.random();
+    if (isGeneral) {
+        return pick < 0.6
+            ? buildVaultMeaningQuestion(item, pool)
+            : buildVaultReverseQuestion(item, pool);
+    }
     if (pick < 0.55) return buildVaultMeaningQuestion(item, pool);
     if (pick < 0.8) return buildVaultArticleQuestion(item);
     return buildVaultReverseQuestion(item, pool);
