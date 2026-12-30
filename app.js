@@ -1079,7 +1079,7 @@ async function speakCoachReply(data) {
         );
     }
 }
-async function speakGerman(text, rate = 1.12, voiceGender = "auto") {
+async function speakGerman(text, rate = 0.85, voiceGender = "auto") {
     const clean = String(text || "").trim();
     if (!clean) return;
 
@@ -1433,9 +1433,9 @@ function formatWordWithArticle(item) {
     const gender = classifyVaultGender(item);
     const firstTok = rawWord.split(/\s+/)[0].toLowerCase();
     if (["der", "das", "die"].includes(firstTok)) return rawWord;
-    const guessed = getArticleGuess(rawWord);
-    const art = guessed || gender;
-    if (["der", "das", "die"].includes(art) && guessed) return `${art} ${rawWord}`;
+    const savedArticle = String(item?.article || "").trim().toLowerCase();
+    const art = ["der", "das", "die"].includes(savedArticle) ? savedArticle : gender;
+    if (["der", "das", "die"].includes(art)) return `${art} ${rawWord}`;
     return rawWord;
 }
 
@@ -6845,6 +6845,7 @@ function requestGdriveToken() {
             }
             if (resp?.access_token) {
                 gdriveAccessToken = resp.access_token;
+                localStorage.setItem("deutsch_studio_gdrive_connected", "1");
                 const expiresIn = Number(resp.expires_in || 3600);
                 gdriveTokenExpiresAt = Date.now() + expiresIn * 1000;
                 resolve(gdriveAccessToken);
@@ -6852,7 +6853,8 @@ function requestGdriveToken() {
             }
             reject(new Error("No access token"));
         };
-        client.requestAccessToken({ prompt: gdriveHasValidToken() ? "" : "consent" });
+        const wasConnected = localStorage.getItem("deutsch_studio_gdrive_connected") === "1";
+        client.requestAccessToken({ prompt: wasConnected ? "" : "consent" });
     });
 }
 
@@ -7052,10 +7054,13 @@ async function downloadFromGoogleDrive() {
 }
 
 function scheduleAutoSyncToDrive() {
-    if (!gdriveAccessToken) return;
+    if (localStorage.getItem("deutsch_studio_gdrive_connected") !== "1") return;
     if (gdriveAutoSyncTimer) clearTimeout(gdriveAutoSyncTimer);
-    gdriveAutoSyncTimer = setTimeout(() => {
-        uploadToGoogleDrive(true);
+    gdriveAutoSyncTimer = setTimeout(async () => {
+        try {
+            await ensureGdriveToken();
+            await uploadToGoogleDrive(true);
+        } catch (_) { }
     }, 4000);
 }
 
@@ -9240,7 +9245,7 @@ function speakGermanQuizWord(text) {
     if (!clean) return;
     if (typeof stopAllAudio === "function") stopAllAudio();
     if (typeof playBrowserGermanFallback === "function") {
-        playBrowserGermanFallback(clean, state.readerSpeed || 1.0, state.readerVoiceGender || "auto");
+        playBrowserGermanFallback(clean, 0.85, state.readerVoiceGender || "auto");
         return;
     }
     if ("speechSynthesis" in window) {
