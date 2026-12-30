@@ -7064,10 +7064,16 @@ async function downloadFromGoogleDrive() {
 function scheduleAutoSyncToDrive() {
     if (localStorage.getItem("deutsch_studio_gdrive_connected") !== "1") return;
     if (gdriveAutoSyncTimer) clearTimeout(gdriveAutoSyncTimer);
+    localStorage.setItem("deutsch_studio_local_changed_at", new Date().toISOString());
     gdriveAutoSyncTimer = setTimeout(async () => {
         try {
-            await ensureGdriveToken();
-            await uploadToGoogleDrive(true);
+            const backup = await serverDriveDownloadBackup().catch(() => null);
+            const lastSynced = localStorage.getItem("deutsch_studio_last_synced_at") || "";
+            if (backup?.savedAt && lastSynced && backup.savedAt > lastSynced) {
+                setGdriveStatus("⚠️ نسخة Drive أجدد من الجهاز ده. اضغط زر استدعاء آخر نسخة قبل ما تكمل، عشان ما ترفعش بيانات قديمة فوقها.", true);
+                return;
+            }
+            await serverDriveUpload(true);
         } catch (_) { }
     }, 4000);
 }
@@ -7121,9 +7127,96 @@ function ensureGoogleDriveUI() {
         await downloadFromGoogleDrive();
     });
 }
+function getSyncPassword() {
+    let pass = localStorage.getItem("deutsch_studio_sync_password") || "";
+    if (!pass) {
+        pass = window.prompt("ادخل كلمة سر المزامنة اللي حطيتها في Render") || "";
+        if (pass) localStorage.setItem("deutsch_studio_sync_password", pass);
+    }
+    return pass;
+}
 
+async function serverDriveUpload(silent = false) {
+    try {
+        const pass = getSyncPassword();
+        if (!pass) return false;
+        const payload = createCleanBackupPayload();
+        const resp = await fetch(`${API_BASE}/api/gdrive/upload`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-sync-password": pass },
+            body: JSON.stringify(payload)
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data.ok) throw new Error(data.error || resp.status);
+        localStorage.setItem("deutsch_studio_last_synced_at", payload.savedAt);
+        if (!silent) setGdriveStatus(`✓ تمت المزامنة تلقائيًا (${new Date().toLocaleString("ar-EG")})`);
+        return true;
+    } catch (err) {
+        setGdriveStatus(`✗ فشلت المزامنة: ${err.message || err}`, true);
+        return false;
+    }
+}
+
+async function serverDriveDownloadBackup() {
+    const pass = getSyncPassword();
+    if (!pass) return null;
+    const resp = await fetch(`${API_BASE}/api/gdrive/download`, {
+        headers: { "x-sync-password": pass }
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.ok) throw new Error(data.error || resp.status);
+    return data.backup;
+}
+
+async function recallLatestFromDrive() {
+    try {
+        setGdriveStatus("⏳ جاري استدعاء آخر نسخة من Drive...");
+        const backup = await serverDriveDownloadBackup();
+        if (!backup) return;
+        const lastSynced = localStorage.getItem("deutsch_studio_last_synced_at") || "";
+        const localChanged = localStorage.getItem("deutsch_studio_local_changed_at") || "";
+        if (localChanged && lastSynced && localChanged > lastSynced && backup.savedAt && backup.savedAt > lastSynced) {
+            const ok = window.confirm("الجهاز ده فيه تغييرات لسه ما اترفعتش، ونسخة Drive أجدد. الاستدعاء هيستبدل تغييرات الجهاز. تكمل؟");
+            if (!ok) { setGdriveStatus("تم إلغاء الاستدعاء."); return; }
+        }
+        const parsed = backup;
+        const restored = parsed?.state && typeof parsed.state === "object" ? parsed.state : parsed;
+        if (Array.isArray(restored.vault)) state.vault = restored.vault.map((item) => ({ ...item, meaning: resolveMeaning(item.word, item.meaning) }));
+        if (Array.isArray(restored.verbs) && restored.verbs.length) state.verbs = restored.verbs;
+        if (Array.isArray(restored.profileSentences) && restored.profileSentences.length) state.profileSentences = restored.profileSentences;
+        if (Array.isArray(restored.sentences) && restored.sentences.length) state.sentences = restored.sentences;
+        if (Array.isArray(restored.customBooks)) state.customBooks = restored.customBooks;
+        if (restored.readingBookmarks) state.readingBookmarks = restored.readingBookmarks;
+        if (restored.lastReadingPosition) state.lastReadingPosition = restored.lastReadingPosition;
+        if (restored.episodeExamPassed) state.episodeExamPassed = restored.episodeExamPassed;
+        if (typeof restored.currentEpisodeIdx === "number") state.currentEpisodeIdx = restored.currentEpisodeIdx;
+        if (restored.sessionData && typeof saveSessionData === "function") { sessionData = { ...defaultSessionData(), ...restored.sessionData }; saveSessionData(); }
+        if (restored.srsData && typeof saveSrsData === "function") { srsData = { ...defaultSrsData(), ...restored.srsData }; saveSrsData(); }
+        if (restored.roadmapData && typeof saveRoadmapData === "function") { roadmapData = { ...defaultRoadmapData(), ...restored.roadmapData }; saveRoadmapData(); }
+        if (restored.gamificationData && typeof saveGamificationData === "function") { gamificationData = { ...defaultGamificationData(), ...restored.gamificationData }; saveGamificationData(); }
+        localStorage.setItem("deutsch_studio_last_synced_at", backup.savedAt || new Date().toISOString());
+        localStorage.removeItem("deutsch_studio_local_changed_at");
+        saveState(true);
+        renderAll();
+        setGdriveStatus(`✓ تم استدعاء آخر نسخة من Drive (${new Date().toLocaleString("ar-EG")})`);
+    } catch (err) {
+        setGdriveStatus(`✗ فشل الاستدعاء: ${err.message || err}`, true);
+    }
+}
+
+function ensureRecallButton() {
+    if (document.getElementById("recall-latest-btn")) return;
+    const btn = document.createElement("button");
+    btn.id = "recall-latest-btn";
+    btn.type = "button";
+    btn.textContent = "⬇️ استدعاء آخر نسخة";
+    btn.style.cssText = "position:fixed;top:10px;inset-inline-end:10px;z-index:9995;padding:7px 12px;border-radius:999px;border:1px solid rgba(251,191,36,0.55);background:rgba(15,23,42,0.92);color:#fde68a;font-weight:700;cursor:pointer;font-size:12px;";
+    btn.addEventListener("click", recallLatestFromDrive);
+    document.body.appendChild(btn);
+}
 function setupGoogleDriveSync() {
     ensureGoogleDriveUI();
+    ensureRecallButton();
     if (typeof saveState === "function" && !saveState.__gdrivePatched) {
         const originalSaveState = saveState;
         const patched = function (...args) {
