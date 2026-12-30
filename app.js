@@ -7107,9 +7107,8 @@ function ensureGoogleDriveUI() {
 
     panel.querySelector("#gdrive-connect-btn")?.addEventListener("click", async () => {
         try {
-            await requestGdriveToken();
-            setGdriveStatus("✓ تم الربط مع Google Drive — جاري المزامنة الأولى...");
-            await uploadToGoogleDrive(false);
+            setGdriveStatus("✓ الربط الدائم شغال من السيرفر — جاري المزامنة...");
+            await serverDriveUpload(false);
         } catch (err) {
             setGdriveStatus(`✗ تعذر الربط: ${err.message || err}`, true);
         }
@@ -7117,7 +7116,7 @@ function ensureGoogleDriveUI() {
 
     panel.querySelector("#gdrive-upload-btn")?.addEventListener("click", async () => {
         try {
-            await uploadToGoogleDrive(false);
+            await serverDriveUpload(false);
         } catch (err) {
             setGdriveStatus(`✗ فشل الرفع: ${err.message || err}`, true);
         }
