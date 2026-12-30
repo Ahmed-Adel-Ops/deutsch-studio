@@ -435,7 +435,8 @@ const ALL_VIEWS = [
     "view-roadmap",
     "view-srs",
     "view-profile",
-    "view-session-builder"
+    "view-session-builder",
+    "view-grammar"
 ];
 // ============================================================================
 // [02] APPLICATION STATE & PERSISTENCE
@@ -486,6 +487,13 @@ const state = {
         totalWrong: 0,
         streak: 0,
         bestStreak: 0
+    },
+    grammarProgress: {
+        completedRules: {},
+        bestScores: {},
+        gatesPassed: {},
+        gateBest: {},
+        mistakes: []
     },
     googleDriveConfig: {
         fileName: "deutsch-studio-cloud-db.json",
@@ -677,6 +685,9 @@ function loadState() {
                 snapshots: Array.isArray(parsed.googleDriveConfig.snapshots) ? parsed.googleDriveConfig.snapshots : []
             };
         }
+        if (parsed.grammarProgress && typeof parsed.grammarProgress === "object") {
+            state.grammarProgress = parsed.grammarProgress;
+        }
         ensureVerbQuizState();
     } catch (_) { }
 }
@@ -716,6 +727,7 @@ function createCleanBackupPayload() {
             completedEpisodes: state.completedEpisodes,
             messages: state.messages,
             darkMode: state.darkMode,
+            grammarProgress: state.grammarProgress || null,
             // ✅ حقول جديدة (Session + SRS + Roadmap + Gamification + Episode Images)
             sessionData: typeof loadSessionData === "function" ? loadSessionData() : null,
             srsData: typeof loadSrsData === "function" ? loadSrsData() : null,
@@ -835,6 +847,7 @@ function showView(viewId) {
     if (target === "view-srs" && typeof renderSrsReviewView === "function") renderSrsReviewView();
     if (target === "view-profile" && typeof renderProfileView === "function") renderProfileView();
     if (target === "view-session-builder" && typeof renderSessionBuilderView === "function") renderSessionBuilderView();
+    if (target === "view-grammar" && typeof renderGrammar === "function") renderGrammar();
     if (target === "view-gemini-sync") {
         ensureDriveSyncPanel();
         renderDriveSnapshotsList();
@@ -7188,6 +7201,7 @@ async function recallLatestFromDrive() {
         if (restored.readingBookmarks) state.readingBookmarks = restored.readingBookmarks;
         if (restored.lastReadingPosition) state.lastReadingPosition = restored.lastReadingPosition;
         if (restored.episodeExamPassed) state.episodeExamPassed = restored.episodeExamPassed;
+        if (restored.grammarProgress && typeof restored.grammarProgress === "object") state.grammarProgress = restored.grammarProgress;
         if (typeof restored.currentEpisodeIdx === "number") state.currentEpisodeIdx = restored.currentEpisodeIdx;
         if (restored.sessionData && typeof saveSessionData === "function") { sessionData = { ...defaultSessionData(), ...restored.sessionData }; saveSessionData(); }
         if (restored.srsData && typeof saveSrsData === "function") { srsData = { ...defaultSrsData(), ...restored.srsData }; saveSrsData(); }
