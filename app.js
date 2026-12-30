@@ -6848,6 +6848,8 @@ function requestGdriveToken() {
                 localStorage.setItem("deutsch_studio_gdrive_connected", "1");
                 const expiresIn = Number(resp.expires_in || 3600);
                 gdriveTokenExpiresAt = Date.now() + expiresIn * 1000;
+                localStorage.setItem("deutsch_studio_gdrive_token", gdriveAccessToken);
+                localStorage.setItem("deutsch_studio_gdrive_token_expires", String(gdriveTokenExpiresAt));
                 resolve(gdriveAccessToken);
                 return;
             }
@@ -6860,9 +6862,15 @@ function requestGdriveToken() {
 
 async function ensureGdriveToken() {
     if (gdriveHasValidToken()) return gdriveAccessToken;
+    const savedToken = localStorage.getItem("deutsch_studio_gdrive_token") || "";
+    const savedExpires = Number(localStorage.getItem("deutsch_studio_gdrive_token_expires") || 0);
+    if (savedToken && savedExpires > Date.now() + 60000) {
+        gdriveAccessToken = savedToken;
+        gdriveTokenExpiresAt = savedExpires;
+        return gdriveAccessToken;
+    }
     return await requestGdriveToken();
 }
-
 function setGdriveStatus(msg, isError = false) {
     const el = $("gdrive-cloud-status");
     if (el) {
