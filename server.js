@@ -772,7 +772,49 @@ app.post("/api/word-info", async (req, res) => {
         return res.status(500).json({ error: `فشل فحص الكلمة: ${err.message || err}` });
     }
 });
+const GDRIVE_REDIRECT_URI = "https://deutsch-studio.onrender.com/api/gdrive/callback";
+const GDRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 
+app.get("/api/gdrive/auth", (req, res) => {
+    const params = new URLSearchParams({
+        client_id: process.env.GOOGLE_CLIENT_ID || "",
+        redirect_uri: GDRIVE_REDIRECT_URI,
+        response_type: "code",
+        scope: GDRIVE_SCOPE,
+        access_type: "offline",
+        prompt: "consent"
+    });
+    res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
+});
+
+app.get("/api/gdrive/callback", async (req, res) => {
+    try {
+        const code = String(req.query.code || "");
+        if (!code) return res.status(400).send("No code received");
+        const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({
+                code,
+                client_id: process.env.GOOGLE_CLIENT_ID || "",
+                client_secret: process.env.GOOGLE_CLIENT_SECRET || "",
+                redirect_uri: GDRIVE_REDIRECT_URI,
+                grant_type: "authorization_code"
+            })
+        });
+        const data = await tokenRes.json();
+        if (!tokenRes.ok || !data.refresh_token) {
+            return res.status(500).send("Failed to get refresh token: " + JSON.stringify(data));
+        }
+        res.send(`<div dir="rtl" style="font-family:sans-serif;padding:24px;line-height:1.8">
+          <h2>تم الربط الدائم بنجاح</h2>
+          <p>انسخ المفتاح ده وحطه في Render في متغير اسمه <b>GOOGLE_REFRESH_TOKEN</b>، وبعدين اقفل الصفحة دي. ما تبعتهوش لأي حد.</p>
+          <textarea readonly style="width:100%;height:90px" onclick="this.select()">${data.refresh_token}</textarea>
+        </div>`);
+    } catch (err) {
+        res.status(500).send("Error: " + (err.message || err));
+    }
+});
 app.post("/api/translate", async (req, res) => {
     const text = String(req.body?.text || "").trim();
     const direction = req.body?.direction === "ar-to-de" ? "ar-to-de" : "de-to-ar";
