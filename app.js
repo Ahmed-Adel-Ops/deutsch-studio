@@ -7149,7 +7149,7 @@ async function serverDriveUpload(silent = false) {
         const data = await resp.json().catch(() => ({}));
         if (!resp.ok || !data.ok) throw new Error(data.error || resp.status);
         localStorage.setItem("deutsch_studio_last_synced_at", payload.savedAt);
-        if (!silent) setGdriveStatus(`✓ تمت المزامنة تلقائيًا (${new Date().toLocaleString("ar-EG")})`);
+        setGdriveStatus(`✓ تمت المزامنة تلقائيًا (${new Date().toLocaleString("ar-EG")})`);
         return true;
     } catch (err) {
         setGdriveStatus(`✗ فشلت المزامنة: ${err.message || err}`, true);
