@@ -815,6 +815,91 @@ app.get("/api/gdrive/callback", async (req, res) => {
         res.status(500).send("Error: " + (err.message || err));
     }
 });
+let gdriveServerToken = "";
+let gdriveServerTokenExpiresAt = 0;
+
+async function getServerDriveToken() {
+    if (gdriveServerToken && gdriveServerTokenExpiresAt > Date.now() + 60000) return gdriveServerToken;
+    const resp = await fetch("https://oauth2.googleapis.com/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+            client_id: process.env.GOOGLE_CLIENT_ID || "",
+            client_secret: process.env.GOOGLE_CLIENT_SECRET || "",
+            refresh_token: process.env.GOOGLE_REFRESH_TOKEN || "",
+            grant_type: "refresh_token"
+        })
+    });
+    const data = await resp.json();
+    if (!resp.ok || !data.access_token) throw new Error("Drive token refresh failed");
+    gdriveServerToken = data.access_token;
+    gdriveServerTokenExpiresAt = Date.now() + (data.expires_in || 3600) * 1000;
+    return gdriveServerToken;
+}
+
+function requireSyncPassword(req, res, next) {
+    const given = String(req.headers["x-sync-password"] || "");
+    if (!process.env.SYNC_PASSWORD || given !== process.env.SYNC_PASSWORD) {
+        return res.status(401).json({ ok: false, error: "wrong sync password" });
+    }
+    next();
+}
+
+async function findServerDriveFileId(token) {
+    const q = encodeURIComponent("name = 'deutsch-studio-sync.json' and trashed = false");
+    const resp = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,modifiedTime)&orderBy=modifiedTime desc`, {
+        headers: { Authorization: `Bearer ${token}` }
+    });
+    const data = await resp.json();
+    return data.files?.[0]?.id || "";
+}
+
+app.post("/api/gdrive/upload", requireSyncPassword, async (req, res) => {
+    try {
+        const token = await getServerDriveToken();
+        const bodyContent = JSON.stringify(req.body || {}, null, 2);
+        const fileId = await findServerDriveFileId(token);
+        if (!fileId) {
+            const boundary = "-------deutsch-studio-boundary-" + Date.now();
+            const metadata = { name: "deutsch-studio-sync.json", mimeType: "application/json" };
+            const multipartBody =
+                `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n` +
+                `--${boundary}\r\nContent-Type: application/json\r\n\r\n${bodyContent}\r\n--${boundary}--`;
+            const up = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id", {
+                method: "POST",
+                headers: { Authorization: `Bearer ${token}`, "Content-Type": `multipart/related; boundary=${boundary}` },
+                body: multipartBody
+            });
+            if (!up.ok) throw new Error("Upload failed " + up.status);
+        } else {
+            const up = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(fileId)}?uploadType=media`, {
+                method: "PATCH",
+                headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+                body: bodyContent
+            });
+            if (!up.ok) throw new Error("Update failed " + up.status);
+        }
+        res.json({ ok: true, savedAt: req.body?.savedAt || null });
+    } catch (err) {
+        res.status(500).json({ ok: false, error: err.message || String(err) });
+    }
+});
+
+app.get("/api/gdrive/download", requireSyncPassword, async (req, res) => {
+    try {
+        const token = await getServerDriveToken();
+        const fileId = await findServerDriveFileId(token);
+        if (!fileId) return res.status(404).json({ ok: false, error: "no backup yet" });
+        const resp = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`, {
+            headers: { Authorization: `Bearer ${token}` }
+        });
+        if (!resp.ok) throw new Error("Download failed " + resp.status);
+        const data = await resp.json();
+        res.json({ ok: true, backup: data });
+    } catch (err) {
+        res.status(500).json({ ok: false, error: err.message || String(err) });
+    }
+});
 app.post("/api/translate", async (req, res) => {
     const text = String(req.body?.text || "").trim();
     const direction = req.body?.direction === "ar-to-de" ? "ar-to-de" : "de-to-ar";
