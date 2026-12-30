@@ -7062,7 +7062,7 @@ async function downloadFromGoogleDrive() {
 }
 
 function scheduleAutoSyncToDrive() {
-    if (localStorage.getItem("deutsch_studio_gdrive_connected") !== "1") return;
+    if (!localStorage.getItem("deutsch_studio_sync_password")) return;
     if (gdriveAutoSyncTimer) clearTimeout(gdriveAutoSyncTimer);
     localStorage.setItem("deutsch_studio_local_changed_at", new Date().toISOString());
     gdriveAutoSyncTimer = setTimeout(async () => {
