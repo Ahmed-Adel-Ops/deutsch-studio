@@ -40,7 +40,7 @@
   }
   function shuffle(arr) {
     const a = arr.slice();
-    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[a[i], a[j]] = [a[j], a[i]]; }
     return a;
   }
 
@@ -118,18 +118,58 @@
   }
 
   function renderRule(wrap, level, rule) {
+    const steps = String(rule.explanation || "").split(/(?<=[.!؟])\s+/).map((x) => x.trim()).filter(Boolean);
+    const de = (text) => esc(text).replace(/([A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß0-9]*(?:[\s\/+\-–—][A-Za-zÄÖÜäöüß0-9]+)*)/g,
+      '<bdi dir="ltr" style="display:inline-block;padding:1px 7px;margin:2px 1px;border-radius:7px;background:rgba(56,189,248,.14);color:#bae6fd;font-weight:800;text-align:left;">$1</bdi>');
+    const seinRows = [
+      ["ich", "أنا", "bin", "Ich bin Ahmed."],
+      ["du", "إنت / إنتِ", "bist", "Du bist mein Freund."],
+      ["er", "هو", "ist", "Er ist Lehrer."],
+      ["sie", "هي", "ist", "Sie ist müde."],
+      ["es", "هو / هي لغير العاقل", "ist", "Es ist gut."],
+      ["wir", "إحنا", "sind", "Wir sind bereit."],
+      ["ihr", "إنتو", "seid", "Ihr seid hier."],
+      ["sie", "هما / هم", "sind", "Sie sind in Berlin."],
+      ["Sie", "حضرتك / حضراتكم (رسمي)", "sind", "Sind Sie müde?"]
+    ];
+    const seinTable = rule.id === "a1-01" ? `
+    <h4 style="margin:22px 0 10px;font-size:18px;">جدول الضماير مع sein</h4>
+    <div style="overflow-x:auto;border-radius:14px;border:1px solid rgba(56,189,248,.35);">
+      <table style="width:100%;border-collapse:collapse;min-width:560px;background:rgba(15,23,42,.72);">
+        <thead><tr>
+          <th style="padding:12px;text-align:right;background:rgba(56,189,248,.14);color:#bae6fd;">الضمير</th>
+          <th style="padding:12px;text-align:right;background:rgba(56,189,248,.14);color:#bae6fd;">معناه</th>
+          <th style="padding:12px;text-align:right;background:rgba(56,189,248,.14);color:#bae6fd;">sein</th>
+          <th style="padding:12px;text-align:right;background:rgba(56,189,248,.14);color:#bae6fd;">مثال</th>
+        </tr></thead>
+        <tbody>${seinRows.map((r) => `<tr>
+          <td dir="ltr" style="padding:12px;border-bottom:1px solid rgba(148,163,184,.18);text-align:left;font-weight:900;">${esc(r[0])}</td>
+          <td style="padding:12px;border-bottom:1px solid rgba(148,163,184,.18);">${esc(r[1])}</td>
+          <td dir="ltr" style="padding:12px;border-bottom:1px solid rgba(148,163,184,.18);text-align:left;font-weight:900;">${esc(r[2])}</td>
+          <td dir="ltr" style="padding:12px;border-bottom:1px solid rgba(148,163,184,.18);text-align:left;font-weight:800;">${esc(r[3])}</td>
+        </tr>`).join("")}</tbody>
+      </table>
+    </div>
+    <p style="line-height:1.95;">خلي بالك: <bdi dir="ltr">sie</bdi> الصغيرة ممكن تبقى «هي» أو «هما» حسب الفعل والسياق، أما <bdi dir="ltr">Sie</bdi> بحرف كبير فهي «حضرتك / حضراتكم» وبتاخد <bdi dir="ltr">sind</bdi>.</p>` : "";
     wrap.innerHTML = `<div style="display:flex;gap:8px;margin-bottom:14px;">${btn(`← قواعد ${level}`, `data-g-open="${level}"`)}</div>
-      <h3 style="margin:0 0 6px;">${rule.order}. ${esc(rule.title)}</h3>
-      <div style="color:#94a3b8;font-size:12px;margin-bottom:12px;">${esc(rule.source || "")}</div>
-      <div style="padding:16px;border-radius:14px;background:rgba(15,23,42,.72);border:1px solid rgba(56,189,248,.35);line-height:1.9;">${esc(rule.explanation)}</div>
-      <h4>أمثلة</h4>
-      <div style="display:grid;gap:8px;">${(rule.examples || []).map((e) => `
-        <div style="padding:12px;border-radius:12px;background:rgba(30,41,59,.75);">
-          <div dir="ltr" style="text-align:left;font-weight:700;">${esc(e.de)}</div>
-          <div style="color:#cbd5e1;">${esc(e.ar)}</div>
-        </div>`).join("")}</div>
-      <div style="margin-top:16px;">${btn("🔥 ابدأ اختبار القاعدة (6 أسئلة كتابة)", `data-g-quiz="${esc(rule.id)}" data-g-level="${level}"`, true)}</div>
-      <p style="color:#94a3b8;">القاعدة تتسجل ثابتة لو جبت ${PASS_RULE} من 6 على الأقل. الغلطات بتتسجل وترجع لك في المراجعة.</p>`;
+    <h3 style="margin:0 0 6px;">${rule.order}. ${esc(rule.title)}</h3>
+    <div style="color:#94a3b8;font-size:12px;margin-bottom:12px;">${esc(rule.source || "")}</div>
+    <h4 style="margin:22px 0 10px;font-size:18px;">الشرح خطوة خطوة</h4>
+    <div style="display:grid;gap:10px;">${steps.map((step, i) => `
+      <div style="display:flex;gap:12px;align-items:flex-start;padding:14px;border-radius:12px;background:rgba(30,41,59,.72);border:1px solid rgba(148,163,184,.22);line-height:1.95;">
+        <span style="flex:0 0 30px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:rgba(56,189,248,.18);color:#7dd3fc;font-weight:900;">${i + 1}</span>
+        <div>${de(step)}</div>
+      </div>`).join("")}</div>
+    ${seinTable}
+    <h4 style="margin:22px 0 10px;font-size:18px;">أمثلة</h4>
+    <div style="display:grid;gap:10px;">${(rule.examples || []).map((e, i) => `
+      <div style="padding:15px;border-radius:13px;background:rgba(30,41,59,.75);border:1px solid rgba(148,163,184,.2);">
+        <div style="color:#7dd3fc;font-weight:800;margin-bottom:5px;">مثال ${i + 1}</div>
+        <div dir="ltr" style="text-align:left;font-size:18px;font-weight:800;line-height:1.7;">${esc(e.de)}</div>
+        <div style="color:#cbd5e1;margin-top:7px;line-height:1.8;">${esc(e.ar)}</div>
+      </div>`).join("")}</div>
+    <div style="margin-top:16px;">${btn("🔥 ابدأ اختبار القاعدة (6 أسئلة كتابة)", `data-g-quiz="${esc(rule.id)}" data-g-level="${level}"`, true)}</div>
+    <p style="color:#94a3b8;">القاعدة تتسجل ثابتة لو جبت ${PASS_RULE} من 6 على الأقل. الغلطات بتتسجل وترجع لك في المراجعة.</p>`;
   }
 
   function startQuiz(kind, level, rule) {
@@ -157,6 +197,9 @@
       <div style="padding:16px;border-radius:14px;background:rgba(15,23,42,.72);border:1px solid rgba(56,189,248,.35);">
         <div style="color:#38bdf8;font-weight:800;margin-bottom:8px;">${esc(q.ruleTitle || "")}</div>
         <div style="line-height:1.9;white-space:pre-wrap;">${esc(q.prompt)}</div>
+       <div style="display:flex;flex-wrap:wrap;gap:7px;margin-top:14px;direction:ltr;">
+  ${["ä", "ö", "ü", "ß", "Ä", "Ö", "Ü"].map((c) => `<button type="button" data-g-char="${c}" style="min-width:44px;height:42px;padding:0 10px;border-radius:10px;border:1px solid rgba(56,189,248,.5);background:rgba(15,23,42,.9);color:#e0f2fe;font-size:19px;font-weight:900;cursor:pointer;">${c}</button>`).join("")}
+</div>
         <input id="grammar-answer" dir="ltr" autocomplete="off" placeholder="اكتب إجابتك بالألماني هنا"
           style="width:100%;box-sizing:border-box;margin-top:14px;padding:13px;border-radius:10px;border:1px solid rgba(148,163,184,.5);background:#020617;color:#f8fafc;font-size:16px;text-align:left;">
         <div id="grammar-feedback" style="margin-top:12px;line-height:1.9;"></div>
@@ -231,6 +274,19 @@
   document.addEventListener("click", (ev) => {
     const el = ev.target instanceof Element ? ev.target : null;
     if (!el) return;
+    const charBtn = el.closest("[data-g-char]");
+    if (charBtn) {
+      ev.preventDefault();
+      const input = document.getElementById("grammar-answer");
+      if (input) {
+        const start = typeof input.selectionStart === "number" ? input.selectionStart : input.value.length;
+        const end = typeof input.selectionEnd === "number" ? input.selectionEnd : start;
+        input.value = input.value.slice(0, start) + charBtn.getAttribute("data-g-char") + input.value.slice(end);
+        input.focus();
+        input.setSelectionRange(start + 1, start + 1);
+      }
+      return;
+    }
     const card = el.closest('.world-card[data-world="grammar"]');
     if (card) {
       ev.preventDefault(); ev.stopPropagation();
