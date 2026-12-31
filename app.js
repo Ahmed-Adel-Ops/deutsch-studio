@@ -701,11 +701,34 @@ function applyTheme() {
     });
 }
 
+const SYNC_LOCAL_PROGRESS_KEYS = [
+    "deutsch_studio_vault_quiz_v1",
+    "deutsch_studio_session_v1",
+    "deutsch_studio_srs_v1",
+    "deutsch_studio_roadmap_v1",
+    "deutsch_studio_gamification_v1",
+    "deutsch_studio_episode_images_v1",
+    "deutsch_studio_custom_sessions_v1",
+    "deutsch_studio_session_state_v1",
+    "deutsch_studio_active_test_v1",
+    "deutsch_studio_session_quiz_v1",
+    "deutsch_studio_book_night"
+];
+
+function collectLocalProgressForSync() {
+    const localProgress = {};
+    SYNC_LOCAL_PROGRESS_KEYS.forEach((key) => {
+        const value = localStorage.getItem(key);
+        if (value !== null) localProgress[key] = value;
+    });
+    return localProgress;
+}
+
 function createCleanBackupPayload() {
     return {
         savedAt: new Date().toISOString(),
         savedAtArabic: new Date().toLocaleString("ar-EG"),
-        appVersion: "deutsch-studio-v8",
+        appVersion: "deutsch-studio-v35",
         state: {
             currentEpisodeIdx: state.currentEpisodeIdx,
             episodeExamPassed: state.episodeExamPassed,
@@ -727,17 +750,21 @@ function createCleanBackupPayload() {
             completedEpisodes: state.completedEpisodes,
             messages: state.messages,
             darkMode: state.darkMode,
+            quizIdx: state.quizIdx,
+            quizCorrectCount: state.quizCorrectCount,
+            quizAnsweredCount: state.quizAnsweredCount,
+            verbQuizProgress: state.verbQuizProgress,
             grammarProgress: state.grammarProgress || null,
-            // ✅ حقول جديدة (Session + SRS + Roadmap + Gamification + Episode Images)
+            vaultQuizProgress: typeof loadVaultQuizProgress === "function" ? loadVaultQuizProgress() : null,
             sessionData: typeof loadSessionData === "function" ? loadSessionData() : null,
             srsData: typeof loadSrsData === "function" ? loadSrsData() : null,
             roadmapData: typeof loadRoadmapData === "function" ? loadRoadmapData() : null,
             gamificationData: typeof loadGamificationData === "function" ? loadGamificationData() : null,
-            episodeImagesData: typeof loadEpisodeImagesData === "function" ? loadEpisodeImagesData() : null
+            episodeImagesData: typeof loadEpisodeImagesData === "function" ? loadEpisodeImagesData() : null,
+            localProgress: collectLocalProgressForSync()
         }
     };
 }
-
 async function saveCurrentVersionToDrive(statusTargetEl = null) {
     const nowLabel = new Date().toLocaleString("ar-EG");
     const snapshot = createCleanBackupPayload();
@@ -7310,32 +7337,65 @@ async function recallLatestFromDrive() {
             const ok = window.confirm("الجهاز ده فيه تغييرات لسه ما اترفعتش، ونسخة Drive أجدد. الاستدعاء هيستبدل تغييرات الجهاز. تكمل؟");
             if (!ok) { setGdriveStatus("تم إلغاء الاستدعاء."); return; }
         }
-        const parsed = backup;
-        const restored = parsed?.state && typeof parsed.state === "object" ? parsed.state : parsed;
+        const restored = backup?.state && typeof backup.state === "object" ? backup.state : backup;
+
         if (Array.isArray(restored.vault)) state.vault = restored.vault.map((item) => ({ ...item, meaning: resolveMeaning(item.word, item.meaning) }));
-        if (Array.isArray(restored.verbs) && restored.verbs.length) state.verbs = restored.verbs;
-        if (Array.isArray(restored.profileSentences) && restored.profileSentences.length) state.profileSentences = restored.profileSentences;
-        if (Array.isArray(restored.sentences) && restored.sentences.length) state.sentences = restored.sentences;
+        if (Array.isArray(restored.verbs)) state.verbs = restored.verbs;
+        if (Array.isArray(restored.profileSentences)) state.profileSentences = restored.profileSentences;
+        if (Array.isArray(restored.sentences)) state.sentences = restored.sentences;
         if (Array.isArray(restored.customBooks)) state.customBooks = restored.customBooks;
+        if (Array.isArray(restored.chapterStories)) state.chapterStories = restored.chapterStories;
+        if (Array.isArray(restored.completedEpisodes)) state.completedEpisodes = restored.completedEpisodes;
+        if (Array.isArray(restored.messages)) state.messages = restored.messages;
         if (restored.readingBookmarks) state.readingBookmarks = restored.readingBookmarks;
         if (restored.lastReadingPosition) state.lastReadingPosition = restored.lastReadingPosition;
+        if (restored.pageSavedWords) state.pageSavedWords = restored.pageSavedWords;
+        if (restored.unlockedPagesAfterQuiz) state.unlockedPagesAfterQuiz = restored.unlockedPagesAfterQuiz;
         if (restored.episodeExamPassed) state.episodeExamPassed = restored.episodeExamPassed;
-        if (restored.grammarProgress && typeof restored.grammarProgress === "object") state.grammarProgress = restored.grammarProgress;
         if (typeof restored.currentEpisodeIdx === "number") state.currentEpisodeIdx = restored.currentEpisodeIdx;
+        if (typeof restored.readingMode === "string") state.readingMode = restored.readingMode;
+        if (typeof restored.highlightSavedWordsInPdf === "boolean") state.highlightSavedWordsInPdf = restored.highlightSavedWordsInPdf;
+        if (typeof restored.readerVoiceGender === "string") state.readerVoiceGender = restored.readerVoiceGender;
+        if (typeof restored.readerSpeed === "number") state.readerSpeed = restored.readerSpeed;
+        if (typeof restored.selectedVerbInfinitive === "string") state.selectedVerbInfinitive = restored.selectedVerbInfinitive;
+        if (typeof restored.darkMode === "boolean") state.darkMode = restored.darkMode;
+        if (typeof restored.quizIdx === "number") state.quizIdx = restored.quizIdx;
+        if (typeof restored.quizCorrectCount === "number") state.quizCorrectCount = restored.quizCorrectCount;
+        if (typeof restored.quizAnsweredCount === "number") state.quizAnsweredCount = restored.quizAnsweredCount;
+        if (restored.verbQuizProgress && typeof restored.verbQuizProgress === "object") {
+            state.verbQuizProgress = { ...state.verbQuizProgress, ...restored.verbQuizProgress };
+            if (typeof ensureVerbQuizState === "function") ensureVerbQuizState();
+        }
+        if (restored.grammarProgress && typeof restored.grammarProgress === "object") state.grammarProgress = restored.grammarProgress;
+
+        if (restored.localProgress && typeof restored.localProgress === "object") {
+            SYNC_LOCAL_PROGRESS_KEYS.forEach((key) => {
+                if (typeof restored.localProgress[key] === "string") {
+                    localStorage.setItem(key, restored.localProgress[key]);
+                }
+            });
+        }
+        if (restored.vaultQuizProgress && typeof restored.vaultQuizProgress === "object") {
+            localStorage.setItem("deutsch_studio_vault_quiz_v1", JSON.stringify(restored.vaultQuizProgress));
+        }
         if (restored.sessionData && typeof saveSessionData === "function") { sessionData = { ...defaultSessionData(), ...restored.sessionData }; saveSessionData(); }
         if (restored.srsData && typeof saveSrsData === "function") { srsData = { ...defaultSrsData(), ...restored.srsData }; saveSrsData(); }
         if (restored.roadmapData && typeof saveRoadmapData === "function") { roadmapData = { ...defaultRoadmapData(), ...restored.roadmapData }; saveRoadmapData(); }
         if (restored.gamificationData && typeof saveGamificationData === "function") { gamificationData = { ...defaultGamificationData(), ...restored.gamificationData }; saveGamificationData(); }
+        if (restored.episodeImagesData && typeof saveEpisodeImagesData === "function") { episodeImagesData = restored.episodeImagesData; saveEpisodeImagesData(); }
+
+        vaultQuizProgressCache = null;
+        customSessionsCache = null;
+        activeVaultQuizSession = null;
+        saveState(true);
         localStorage.setItem("deutsch_studio_last_synced_at", backup.savedAt || new Date().toISOString());
         localStorage.removeItem("deutsch_studio_local_changed_at");
-        saveState(true);
-        renderAll();
-        setGdriveStatus(`✓ تم استدعاء آخر نسخة من Drive (${new Date().toLocaleString("ar-EG")})`);
+        setGdriveStatus(`✓ تم استدعاء آخر نسخة من Drive (${new Date().toLocaleString("ar-EG")}) — جاري تحديث الصفحة...`);
+        setTimeout(() => window.location.reload(), 800);
     } catch (err) {
         setGdriveStatus(`✗ فشل الاستدعاء: ${err.message || err}`, true);
     }
 }
-
 function ensureRecallButton() {
     if (document.getElementById("recall-latest-btn")) return;
     const btn = document.createElement("button");
@@ -7359,15 +7419,25 @@ function setupGoogleDriveSync() {
         patched.__gdrivePatched = true;
         saveState = patched;
     }
+    if (!window.__deutschStudioProgressSyncPatched) {
+        window.__deutschStudioProgressSyncPatched = true;
+        const progressKeys = new Set([...SYNC_LOCAL_PROGRESS_KEYS, STORAGE_KEY]);
+        const originalSetItem = localStorage.setItem.bind(localStorage);
+        const originalRemoveItem = localStorage.removeItem.bind(localStorage);
+        localStorage.setItem = function (key, value) {
+            originalSetItem(key, value);
+            if (progressKeys.has(String(key))) {
+                try { scheduleAutoSyncToDrive(); } catch (_) { }
+            }
+        };
+        localStorage.removeItem = function (key) {
+            originalRemoveItem(key);
+            if (progressKeys.has(String(key))) {
+                try { scheduleAutoSyncToDrive(); } catch (_) { }
+            }
+        };
+    }
 }
-
-window.addEventListener("load", () => {
-    setTimeout(() => {
-        setupGoogleDriveSync();
-    }, 500);
-});
-
-
 // ============================================================================
 // [16-PART1] SESSION ENGINE + SRS + ROADMAP + GAMIFICATION (CONFIG + STORAGE)
 // ============================================================================
