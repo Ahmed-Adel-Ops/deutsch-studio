@@ -5228,7 +5228,7 @@ function buildVaultWritingQuestion(item) {
 
     if (!isGeneral && plural) {
         correctAnswer = `${article} ${singular}, die ${plural}`;
-        instruction = "اكتب: الأداة + المفرد + الجمع، زي: der Tisch, die Tische";
+        instruction = "اكتب: الأداة + المفرد + الجمع، : ";
     } else if (!isGeneral) {
         correctAnswer = `${article} ${singular}`;
         instruction = "الجمع مش محفوظ للكلمة دي، اكتب الأداة + المفرد بس:";
