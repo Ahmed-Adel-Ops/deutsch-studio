@@ -5606,6 +5606,31 @@ function finishSmartVaultSession() {
         startSmartVaultSession();
     });
 }
+function startMasteredReviewSession() {
+    ensureDailyVaultSessionReset();
+    const pool = getVaultQuizPool();
+    const vqp = loadVaultQuizProgress();
+    const mastered = pool.filter((item) => vqp.mastered?.[item.key]);
+    const box = $("vault-quiz-box");
+    if (!mastered.length) {
+        if (box) {
+            box.innerHTML = `<div style="padding:16px;border-radius:14px;background:rgba(15,23,42,0.9);border:1px solid rgba(245,158,11,0.45);color:#fde68a;font-weight:700;text-align:center;">لسه مفيش كلمات متقنة للمراجعة.</div>`;
+        }
+        return;
+    }
+    const queue = mastered
+        .sort(() => Math.random() - 0.5)
+        .map((item) => buildVaultWritingQuestion(item));
+    activeVaultQuizSession = {
+        queue,
+        idx: 0,
+        startedAt: Date.now(),
+        phase: 2,
+        phase1ItemKeys: queue.map((q) => q.itemKey),
+        reviewOnly: true
+    };
+    renderSmartVaultQuestion();
+}
 
 function startSmartVaultSession() {
     ensureDailyVaultSessionReset();
@@ -5677,6 +5702,7 @@ function renderVaultQuiz() {
 
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
         <button type="button" id="vq2-start-btn" style="padding:9px 18px;border-radius:10px;border:none;background:linear-gradient(135deg,#38bdf8,#34d399);color:#020617;font-weight:800;cursor:pointer;font-size:14px;">▶️ ابدأ الجلسة الذكية</button>
+        <button type="button" id="vq2-review-mastered-btn" style="padding:9px 18px;border-radius:10px;border:1px solid rgba(245,158,11,0.55);background:rgba(245,158,11,0.18);color:#fde68a;font-weight:800;cursor:pointer;font-size:14px;">⭐ مراجعة المتقن فقط</button>
         <button type="button" id="vq2-reset-progress-btn" style="padding:8px 14px;border-radius:10px;border:1px solid rgba(248,113,113,0.45);background:rgba(127,29,29,0.22);color:#fca5a5;font-weight:700;cursor:pointer;font-size:12px;">🔄 إعادة تعيين التقدم</button>
       </div>
 
@@ -5687,6 +5713,7 @@ function renderVaultQuiz() {
   `;
 
     box.querySelector("#vq2-start-btn")?.addEventListener("click", () => startSmartVaultSession());
+    box.querySelector("#vq2-review-mastered-btn")?.addEventListener("click", () => startMasteredReviewSession());
     box.querySelector("#vq2-reset-progress-btn")?.addEventListener("click", () => {
         if (!confirm("هل أنت متأكد من إعادة تعيين تقدم اختبار الكلمات؟")) return;
         vaultQuizProgressCache = defaultVaultQuizProgress();
