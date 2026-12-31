@@ -7219,6 +7219,75 @@ async function downloadFromGoogleDrive() {
         gdriveSyncInProgress = false;
     }
 }
+function mergeQuizProgress(local, remote) {
+    const result = { ...(local || {}) };
+    result.mastered = { ...(remote?.mastered || {}), ...(local?.mastered || {}) };
+    result.needsPractice = { ...(remote?.needsPractice || {}), ...(local?.needsPractice || {}) };
+    result.stats = { ...(remote?.stats || {}) };
+    Object.entries(local?.stats || {}).forEach(([key, stats]) => {
+        const other = result.stats[key] || {};
+        result.stats[key] = { ...other, ...stats };
+        ["correct", "wrong", "stars", "attempts"].forEach((field) => {
+            result.stats[key][field] = Math.max(Number(other[field] || 0), Number(stats?.[field] || 0));
+        });
+    });
+    ["totalCorrect", "totalWrong", "bestStreak", "currentLevel"].forEach((field) => {
+        result[field] = Math.max(Number(local?.[field] || 0), Number(remote?.[field] || 0));
+    });
+    return result;
+}
+
+function mergeArrayByKey(local, remote, keyFn) {
+    const map = new Map();
+    (Array.isArray(remote) ? remote : []).forEach((item) => map.set(keyFn(item), item));
+    (Array.isArray(local) ? local : []).forEach((item) => map.set(keyFn(item), item));
+    return Array.from(map.values());
+}
+
+function mergeDriveBackupIntoLocal(backup) {
+    const remote = backup?.state && typeof backup.state === "object" ? backup.state : backup;
+    if (!remote || typeof remote !== "object") return;
+    state.vault = mergeArrayByKey(state.vault, remote.vault, (i) => String(i?.word || "").toLowerCase());
+    state.verbs = mergeArrayByKey(state.verbs, remote.verbs, (i) => String(i?.infinitive || "").toLowerCase());
+    state.profileSentences = mergeArrayByKey(state.profileSentences, remote.profileSentences, (i) => `${i?.de || ""}|${i?.ar || ""}`);
+    state.sentences = mergeArrayByKey(state.sentences, remote.sentences, (i) => String(i?.id || i?.de || ""));
+    state.customBooks = mergeArrayByKey(state.customBooks, remote.customBooks, (i) => String(i?.id || i?.title || ""));
+    state.completedEpisodes = Array.from(new Set([...(remote.completedEpisodes || []), ...(state.completedEpisodes || [])]));
+    state.episodeExamPassed = { ...(remote.episodeExamPassed || {}), ...(state.episodeExamPassed || {}) };
+    state.readingBookmarks = { ...(remote.readingBookmarks || {}), ...(state.readingBookmarks || {}) };
+    state.pageSavedWords = { ...(remote.pageSavedWords || {}), ...(state.pageSavedWords || {}) };
+    state.unlockedPagesAfterQuiz = { ...(remote.unlockedPagesAfterQuiz || {}), ...(state.unlockedPagesAfterQuiz || {}) };
+    state.verbQuizProgress = mergeQuizProgress(state.verbQuizProgress, remote.verbQuizProgress);
+    if (remote.grammarProgress && typeof remote.grammarProgress === "object") {
+        const local = state.grammarProgress || {};
+        const merged = {
+            completedRules: { ...(remote.grammarProgress.completedRules || {}), ...(local.completedRules || {}) },
+            bestScores: { ...(remote.grammarProgress.bestScores || {}) },
+            gatesPassed: { ...(remote.grammarProgress.gatesPassed || {}), ...(local.gatesPassed || {}) },
+            gateBest: { ...(remote.grammarProgress.gateBest || {}) },
+            mistakes: mergeArrayByKey(local.mistakes, remote.grammarProgress.mistakes, (i) => JSON.stringify(i))
+        };
+        Object.entries(local.bestScores || {}).forEach(([k, v]) => { merged.bestScores[k] = Math.max(Number(merged.bestScores[k] || 0), Number(v || 0)); });
+        Object.entries(local.gateBest || {}).forEach(([k, v]) => { merged.gateBest[k] = Math.max(Number(merged.gateBest[k] || 0), Number(v || 0)); });
+        state.grammarProgress = merged;
+    }
+    const remoteVaultProgress = remote.vaultQuizProgress || (() => {
+        try { return JSON.parse(remote.localProgress?.["deutsch_studio_vault_quiz_v1"] || "null"); } catch (_) { return null; }
+    })();
+    if (remoteVaultProgress) {
+        vaultQuizProgressCache = mergeQuizProgress(loadVaultQuizProgress(), remoteVaultProgress);
+        localStorage.setItem("deutsch_studio_vault_quiz_v1", JSON.stringify(vaultQuizProgressCache));
+    }
+    if (remote.localProgress && typeof remote.localProgress === "object") {
+        SYNC_LOCAL_PROGRESS_KEYS.forEach((key) => {
+            if (key === "deutsch_studio_vault_quiz_v1") return;
+            if (!localStorage.getItem(key) && typeof remote.localProgress[key] === "string") {
+                localStorage.setItem(key, remote.localProgress[key]);
+            }
+        });
+    }
+    saveState(true);
+}
 
 function scheduleAutoSyncToDrive() {
     if (!localStorage.getItem("deutsch_studio_sync_password")) return;
@@ -7229,14 +7298,14 @@ function scheduleAutoSyncToDrive() {
             const backup = await serverDriveDownloadBackup().catch(() => null);
             const lastSynced = localStorage.getItem("deutsch_studio_last_synced_at") || "";
             if (backup?.savedAt && lastSynced && backup.savedAt > lastSynced) {
-                setGdriveStatus("⚠️ نسخة Drive أجدد من الجهاز ده. اضغط زر استدعاء آخر نسخة قبل ما تكمل، عشان ما ترفعش بيانات قديمة فوقها.", true);
-                return;
+                mergeDriveBackupIntoLocal(backup);
+                localStorage.setItem("deutsch_studio_last_synced_at", backup.savedAt);
+                setGdriveStatus("✓ تم دمج تقدم الجهاز التاني، جاري رفع النسخة المدمجة...");
             }
             await serverDriveUpload(true);
         } catch (_) { }
     }, 4000);
 }
-
 function ensureGoogleDriveUI() {
     if ($("google-drive-panel")) return;
 
