@@ -5208,17 +5208,50 @@ function buildVaultReverseQuestion(item, pool) {
     };
 }
 
+function normalizeVaultWritingAnswer(value) {
+    return String(value || "")
+        .trim()
+        .toLowerCase()
+        .replace(/[.,;:!?]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+}
+
+function buildVaultWritingQuestion(item) {
+    const isGeneral = String(item.article || "").toLowerCase() === "adj";
+    const singular = String(item.word || "").replace(/^(der|die|das)\s+/i, "").trim();
+    const article = String(item.article || "").toLowerCase();
+    const plural = String(item.plural || "").replace(/^(der|die|das)\s+/i, "").trim();
+
+    let correctAnswer = singular;
+    let instruction = "اكتب الكلمة الألمانية من غير اختيارات:";
+
+    if (!isGeneral && plural) {
+        correctAnswer = `${article} ${singular}, die ${plural}`;
+        instruction = "اكتب: الأداة + المفرد + الجمع، زي: der Tisch, die Tische";
+    } else if (!isGeneral) {
+        correctAnswer = `${article} ${singular}`;
+        instruction = "الجمع مش محفوظ للكلمة دي، اكتب الأداة + المفرد بس:";
+    }
+
+    return {
+        itemKey: item.key,
+        item,
+        kind: "vault-writing",
+        inputMode: "writing",
+        promptHtml: `${instruction}<br><strong style="color:#34d399;font-size:24px;">${escapeHtml(item.meaning)}</strong>`,
+        correctAnswer,
+        options: [],
+        voiceText: correctAnswer
+    };
+}
+
 function buildVaultQuestion(item, pool) {
     const isGeneral = String(item.article || "").toLowerCase() === "adj";
-    const pick = Math.random();
-    if (isGeneral) {
-        return pick < 0.6
-            ? buildVaultMeaningQuestion(item, pool)
-            : buildVaultReverseQuestion(item, pool);
-    }
-    if (pick < 0.55) return buildVaultMeaningQuestion(item, pool);
-    if (pick < 0.8) return buildVaultArticleQuestion(item);
-    return buildVaultReverseQuestion(item, pool);
+    if (isGeneral) return buildVaultWritingQuestion(item);
+    return Math.random() < 0.8
+        ? buildVaultWritingQuestion(item)
+        : buildVaultArticleQuestion(item);
 }
 
 function buildVaultQuizQueue() {
@@ -5247,7 +5280,7 @@ function buildVaultPhase2Queue(itemKeys) {
     uniqueKeys.forEach((key) => {
         const item = pool.find((p) => p.key === key);
         if (!item) return;
-        queue.push(buildVaultMeaningQuestion(item, pool));
+        queue.push(buildVaultWritingQuestion(item));
     });
     return queue;
 }
@@ -5310,11 +5343,17 @@ function renderSmartVaultQuestion() {
         ${q.promptHtml}
       </div>
 
-      <div id="vq2-options-box" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;">
-        ${q.options.map(
-        (opt) => `<button type="button" class="vq2-opt-btn" data-val="${escapeHtml(opt)}" style="padding:11px 14px;border-radius:10px;border:1px solid rgba(148,163,184,0.3);background:rgba(15,23,42,0.8);color:#f8fafc;font-weight:700;cursor:pointer;font-size:14px;">${escapeHtml(opt)}</button>`
-    ).join("")}
-      </div>
+      ${q.inputMode === "writing"
+            ? '<div style="display:flex;flex-direction:column;gap:10px;">'
+            + '<input id="vq2-writing-input" type="text" dir="ltr" autocomplete="off" placeholder="der Tisch, die Tische" style="padding:13px 14px;border-radius:10px;border:1px solid rgba(56,189,248,0.55);background:#020617;color:#f8fafc;font-size:18px;font-weight:700;" />'
+            + '<div style="display:flex;gap:6px;flex-wrap:wrap;">'
+            + ["ä", "ö", "ü", "ß", "Ä", "Ö", "Ü"].map((ch) => '<button type="button" class="vq2-char-btn" data-vq-char="' + ch + '" style="padding:7px 12px;border-radius:8px;border:1px solid rgba(148,163,184,0.35);background:rgba(30,41,59,0.9);color:#f8fafc;font-weight:800;cursor:pointer;">' + ch + '</button>').join("")
+            + '</div>'
+            + '<button type="button" id="vq2-check-writing-btn" style="padding:11px 16px;border-radius:10px;border:none;background:linear-gradient(135deg,#38bdf8,#34d399);color:#020617;font-weight:900;cursor:pointer;">صحح إجابتي</button>'
+            + '</div>'
+            : '<div id="vq2-options-box" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;">'
+            + q.options.map((opt) => '<button type="button" class="vq2-opt-btn" data-val="' + escapeHtml(opt) + '" style="padding:11px 14px;border-radius:10px;border:1px solid rgba(148,163,184,0.3);background:rgba(15,23,42,0.8);color:#f8fafc;font-weight:700;cursor:pointer;font-size:14px;">' + escapeHtml(opt) + '</button>').join("")
+            + '</div>'}
 
       <div id="vq2-feedback" style="min-height:22px;font-size:13px;font-weight:700;"></div>
 
@@ -5350,6 +5389,86 @@ function renderSmartVaultQuestion() {
             renderSmartVaultQuestion();
         }, 900);
     });
+    const writingInput = box.querySelector("#vq2-writing-input");
+    if (writingInput) {
+        writingInput.focus();
+        box.querySelectorAll(".vq2-char-btn").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                const ch = btn.getAttribute("data-vq-char") || "";
+                const start = writingInput.selectionStart ?? writingInput.value.length;
+                const end = writingInput.selectionEnd ?? writingInput.value.length;
+                writingInput.value = writingInput.value.slice(0, start) + ch + writingInput.value.slice(end);
+                writingInput.focus();
+                writingInput.setSelectionRange(start + ch.length, start + ch.length);
+            });
+        });
+
+        const checkWritingAnswer = () => {
+            const fb = box.querySelector("#vq2-feedback");
+            const userAnswer = normalizeVaultWritingAnswer(writingInput.value);
+            if (!userAnswer) {
+                if (fb) {
+                    fb.style.color = "#fbbf24";
+                    fb.textContent = "اكتب الإجابة الأول يا صاحبي.";
+                }
+                return;
+            }
+
+            const isCorrect = userAnswer === normalizeVaultWritingAnswer(q.correctAnswer);
+            const vqp = loadVaultQuizProgress();
+            const key = q.itemKey;
+            const stats = vqp.stats[key] || { stars: 0, correct: 0, wrong: 0 };
+
+            writingInput.disabled = true;
+            const checkBtn = box.querySelector("#vq2-check-writing-btn");
+            if (checkBtn) checkBtn.disabled = true;
+
+            if (isCorrect) {
+                if (typeof playQuizSound === "function") playQuizSound(true);
+                vqp.totalCorrect += 1;
+                vqp.streak += 1;
+                if (vqp.streak > vqp.bestStreak) vqp.bestStreak = vqp.streak;
+                stats.correct += 1;
+                stats.stars = Math.min(3, (stats.stars || 0) + 1);
+                vqp.stats[key] = stats;
+                delete vqp.needsPractice[key];
+                if (stats.stars >= 2) vqp.mastered[key] = true;
+                if (fb) {
+                    fb.style.color = "#34d399";
+                    fb.textContent = `✓ صح! ${q.correctAnswer}`;
+                }
+                saveVaultQuizProgress();
+                setTimeout(() => {
+                    session.idx += 1;
+                    renderSmartVaultQuestion();
+                }, 1000);
+            } else {
+                if (typeof playQuizSound === "function") playQuizSound(false);
+                vqp.totalWrong += 1;
+                vqp.streak = 0;
+                vqp.needsPractice[key] = true;
+                stats.wrong += 1;
+                stats.stars = Math.max(0, (stats.stars || 0) - 1);
+                vqp.stats[key] = stats;
+                delete vqp.mastered[key];
+                if (fb) {
+                    fb.style.color = "#fca5a5";
+                    fb.textContent = `✗ غلط — الصح: ${q.correctAnswer} — هترجع لك تاني في نفس الجلسة.`;
+                }
+                session.queue.push({ ...q, _isRetry: true });
+                saveVaultQuizProgress();
+                setTimeout(() => {
+                    session.idx += 1;
+                    renderSmartVaultQuestion();
+                }, 2200);
+            }
+        };
+
+        box.querySelector("#vq2-check-writing-btn")?.addEventListener("click", checkWritingAnswer);
+        writingInput.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") checkWritingAnswer();
+        });
+    }
 
     box.querySelectorAll(".vq2-opt-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
