@@ -5895,6 +5895,29 @@ function ensureVaultAddForm() {
         }
     });
 }
+function editVaultItem(idx) {
+    const item = state.vault[idx];
+    if (!item) return;
+    const isGeneral = String(item.article || "").toLowerCase() === "adj";
+    const word = window.prompt("الكلمة الألمانية:", item.word || "");
+    if (word === null || !word.trim()) return;
+    const meaning = window.prompt("المعنى بالعربي:", item.meaning || "");
+    if (meaning === null) return;
+    item.word = word.trim();
+    item.meaning = meaning.trim();
+    if (!isGeneral) {
+        const article = window.prompt("الأداة (der / die / das):", item.article || "der");
+        if (article === null) return;
+        const cleanArticle = article.trim().toLowerCase();
+        if (["der", "die", "das"].includes(cleanArticle)) item.article = cleanArticle;
+        const plural = window.prompt("الجمع من غير die:", String(item.plural || "").replace(/^die\s+/i, ""));
+        if (plural === null) return;
+        item.plural = plural.trim().replace(/^die\s+/i, "");
+    }
+    saveState();
+    renderVault();
+}
+
 function renderVault() {
     ensureVaultAddForm();
     renderVaultQuiz();
@@ -5923,6 +5946,8 @@ function renderVault() {
         const col = document.createElement("div");
         col.style.padding = "18px";
         col.style.minHeight = "420px";
+        col.style.maxHeight = "720px";
+        col.style.overflowY = "auto";
         col.style.borderRadius = "18px";
         col.style.background = "rgba(15, 23, 42, 0.55)";
         col.style.border = `2px solid ${colDef.accent}`;
@@ -5959,11 +5984,13 @@ function renderVault() {
           <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:14px;flex-wrap:wrap;">
             <button type="button" class="v-del" style="padding:7px 14px;border-radius:8px;border:1px solid rgba(148,163,184,0.25);background:rgba(30,41,59,0.7);color:#e2e8f0;cursor:pointer;">حذف</button>
             <button type="button" class="v-say" style="padding:7px 14px;border-radius:8px;border:1px solid rgba(148,163,184,0.25);background:rgba(30,41,59,0.9);color:#f8fafc;cursor:pointer;">🔊 نطق بالأداة</button>
-         <button type="button" class="v-freeze" style="padding:7px 14px;border-radius:8px;border:1px solid rgba(148,163,184,0.25);background:rgba(30,41,59,0.9);color:#f8fafc;cursor:pointer;">${item.frozen ? "🔥 فك التجميد" : "❄️ تجميد"}</button>
+         <button type="button" class="v-edit" style="padding:7px 14px;border-radius:8px;border:1px solid rgba(148,163,184,0.25);background:rgba(30,41,59,0.9);color:#f8fafc;cursor:pointer;">✏️ تعديل</button>
+            <button type="button" class="v-freeze" style="padding:7px 14px;border-radius:8px;border:1px solid rgba(148,163,184,0.25);background:rgba(30,41,59,0.9);color:#f8fafc;cursor:pointer;">${item.frozen ? "🔥 فك التجميد" : "❄️ تجميد"}</button>
             </div>`;
 
                 card.querySelector(".v-say")?.addEventListener("click", () => speakGerman(displayWord, 1.05, state.readerVoiceGender));
                 if (item.frozen) card.style.opacity = ".55";
+                card.querySelector(".v-edit")?.addEventListener("click", () => editVaultItem(item._idx));
                 card.querySelector(".v-freeze")?.addEventListener("click", () => {
                     state.vault[item._idx].frozen = !state.vault[item._idx].frozen;
                     saveState();
@@ -6003,7 +6030,9 @@ function renderVault() {
         adjGrid.style.display = "grid";
         adjGrid.style.gridTemplateColumns = "repeat(auto-fill, minmax(220px, 1fr))";
         adjGrid.style.gap = "14px";
-
+        adjGrid.style.maxHeight = "560px";
+        adjGrid.style.overflowY = "auto";
+        adjGrid.style.paddingLeft = "6px";
         adjItems.forEach((item) => {
             const card = document.createElement("div");
             card.style.padding = "16px";
@@ -6017,8 +6046,17 @@ function renderVault() {
       <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:14px;flex-wrap:wrap;">
         <button type="button" class="v-del" style="padding:7px 14px;border-radius:8px;border:1px solid rgba(148,163,184,0.25);background:rgba(30,41,59,0.7);color:#e2e8f0;cursor:pointer;">حذف</button>
         <button type="button" class="v-say" style="padding:7px 14px;border-radius:8px;border:1px solid rgba(148,163,184,0.25);background:rgba(30,41,59,0.9);color:#f8fafc;cursor:pointer;">🔊 نطق</button>
+        <button type="button" class="v-edit" style="padding:7px 14px;border-radius:8px;border:1px solid rgba(148,163,184,0.25);background:rgba(30,41,59,0.9);color:#f8fafc;cursor:pointer;">✏️ تعديل</button>
+<button type="button" class="v-freeze" style="padding:7px 14px;border-radius:8px;border:1px solid rgba(148,163,184,0.25);background:rgba(30,41,59,0.9);color:#f8fafc;cursor:pointer;">${item.frozen ? "🔥 فك التجميد" : "❄️ تجميد"}</button>
       </div>`;
             card.querySelector(".v-say")?.addEventListener("click", () => speakGerman(item.word, 1.05, state.readerVoiceGender));
+            if (item.frozen) card.style.opacity = ".55";
+            card.querySelector(".v-edit")?.addEventListener("click", () => editVaultItem(item._idx));
+            card.querySelector(".v-freeze")?.addEventListener("click", () => {
+                state.vault[item._idx].frozen = !state.vault[item._idx].frozen;
+                saveState();
+                renderVault();
+            });
             card.querySelector(".v-del")?.addEventListener("click", () => {
                 state.vault.splice(item._idx, 1);
                 saveState();
