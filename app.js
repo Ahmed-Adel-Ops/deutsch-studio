@@ -5917,10 +5917,48 @@ function editVaultItem(idx) {
     saveState();
     renderVault();
 }
-
+function renderVaultSearch() {
+    const quizBox = $("vault-quiz-box");
+    if (!quizBox) return;
+    let wrap = $("vault-search-wrap");
+    if (!wrap) {
+        wrap = document.createElement("div");
+        wrap.id = "vault-search-wrap";
+        wrap.style.cssText = "margin:14px 0;padding:14px;border-radius:16px;background:rgba(15,23,42,0.9);border:1px solid rgba(167,139,250,0.4);";
+        wrap.innerHTML = `<input id="vault-search-input" type="text" placeholder="🔎 ابحث عن كلمة بالألماني أو العربي..." style="width:100%;box-sizing:border-box;padding:12px 14px;border-radius:10px;border:1px solid rgba(148,163,184,0.35);background:rgba(2,6,23,0.7);color:#f8fafc;font-size:15px;outline:none;"><div id="vault-search-results" style="display:flex;flex-direction:column;gap:8px;margin-top:10px;"></div>`;
+        quizBox.after(wrap);
+        wrap.querySelector("#vault-search-input").addEventListener("input", renderVaultSearch);
+    }
+    const q = wrap.querySelector("#vault-search-input").value.trim().toLowerCase();
+    const results = wrap.querySelector("#vault-search-results");
+    results.innerHTML = "";
+    if (!q) return;
+    const matches = state.vault
+        .map((item, idx) => ({ ...item, _idx: idx }))
+        .filter((item) => `${item.article || ""} ${item.word} ${item.plural || ""} ${item.meaning || ""}`.toLowerCase().includes(q))
+        .slice(0, 12);
+    if (!matches.length) {
+        results.innerHTML = `<div style="color:#94a3b8;font-size:13px;">لا توجد كلمة مطابقة في الخزان.</div>`;
+        return;
+    }
+    matches.forEach((item) => {
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:12px;background:rgba(30,41,59,0.75);border:1px solid rgba(148,163,184,0.2);";
+        const title = item.article ? `${item.article} ${item.word}` : item.word;
+        row.innerHTML = `<div><strong dir="ltr" style="color:#93c5fd;">${escapeHtml(title)}</strong>${item.plural ? ` <span dir="ltr" style="color:#94a3b8;font-size:13px;">die ${escapeHtml(item.plural)}</span>` : ""}<div style="color:#e2e8f0;font-size:14px;margin-top:3px;">${escapeHtml(item.meaning || "")}${item.frozen ? " ❄️" : ""}</div></div><div style="display:flex;gap:8px;"><button type="button" class="vs-edit" style="padding:7px 14px;border-radius:8px;border:1px solid rgba(148,163,184,0.25);background:rgba(30,41,59,0.9);color:#f8fafc;cursor:pointer;">✏️ تعديل</button><button type="button" class="vs-freeze" style="padding:7px 14px;border-radius:8px;border:1px solid rgba(148,163,184,0.25);background:rgba(30,41,59,0.9);color:#f8fafc;cursor:pointer;">${item.frozen ? "🔥 فك التجميد" : "❄️ تجميد"}</button></div>`;
+        row.querySelector(".vs-edit").addEventListener("click", () => editVaultItem(item._idx));
+        row.querySelector(".vs-freeze").addEventListener("click", () => {
+            state.vault[item._idx].frozen = !state.vault[item._idx].frozen;
+            saveState();
+            renderVault();
+        });
+        results.appendChild(row);
+    });
+}
 function renderVault() {
     ensureVaultAddForm();
     renderVaultQuiz();
+    renderVaultSearch();
     renderBrainDiagram();
     const grid = $("vault-grid");
     if (!grid) return;
@@ -5955,8 +5993,7 @@ function renderVault() {
         col.style.flexDirection = "column";
         col.style.gap = "14px";
 
-        col.innerHTML = `<div style="display:flex;justify-content:flex-start;align-items:center;margin-bottom:4px;"><strong style="color:${colDef.accent};font-size:17px;">${escapeHtml(colDef.title)}</strong></div>`;
-
+        col.innerHTML = `<div style="position:sticky;top:-18px;z-index:2;display:flex;justify-content:flex-start;align-items:center;margin:-18px -18px 4px;padding:18px 18px 12px;background:rgba(13,20,38,0.98);border-radius:16px 16px 0 0;"><strong style="color:${colDef.accent};font-size:17px;">${escapeHtml(colDef.title)}</strong></div>`;
         if (!items.length) {
             const empty = document.createElement("div");
             empty.style.fontSize = "14px";
